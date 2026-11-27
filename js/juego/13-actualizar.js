@@ -804,21 +804,46 @@ function upd(dt) {
   if (play && stop && !MONT.on) {
     const ins = Math.abs(B.z - stop.z) < 6 && B.x > 0.8 && B.x < 6.8 && Math.abs(B.v) < 1.5 && B.y < 1;
     stop.zn.material.opacity = 0.3 + 0.12 * Math.sin(performance.now() / 200);
+    // los pasajeros suben de uno en uno (stop.subiendo lo usa js/ruta-jaco.js para dibujarlos caminando):
+    // hay que esperar con el bus quieto hasta que suba el último
+    if (stop.sub == null) {
+      stop.sub = 5 + ((Math.random() * 6) | 0);
+      stop.baj = Math.floor(pas * R(0.3, 0.6));
+      stop.subidos = 0;
+    }
     if (ins) {
       stop.t += dt;
-      if (stop.t > 1.1) {
-        const sub = 5 + ((Math.random() * 6) | 0),
-          baj = Math.floor(pas * R(0.3, 0.6));
+      if (stop.t > 0.6) {
+        if (!stop.subiendo) hiss();
+        stop.subiendo = true;
+        stop.subidos = Math.min(stop.sub, stop.subidos + dt / AJUSTES.paradas.segundosPorPasajero);
+        setH("stop", `🚏 Subiendo pasajeros: <b>${Math.floor(stop.subidos)} / ${stop.sub}</b> · ¡esperá!`);
+      }
+      if (stop.subidos >= stop.sub) {
+        const sub = stop.sub,
+          baj = stop.baj;
         pas = pas - baj + sub;
         cash += Math.round(sub * 650 * PV.cm);
         si++;
-        msg(`¡Suben ${sub}, bajan ${baj}!  +₡${sub * 650}`, 2800);
+        msg(`✅ ¡Ya subieron todos! Suben ${sub}, bajan ${baj}  +₡${sub * 650} · podés arrancar`, 2800);
         hiss();
         const old = stop;
         stop = mkStop(si + st0);
         setTimeout(() => liberar(old.g), 1500);
       }
-    } else stop.t = 0;
+    } else {
+      if (stop.subiendo && stop.subidos < stop.sub) {
+        // arrancaste antes de que subieran todos
+        const quedaron = stop.sub - Math.floor(stop.subidos);
+        msg(`😠 ¡Arrancaste sin esperar! Se quedaron ${quedaron} pasajeros abajo −₡500`, 2800);
+        cash = Math.max(0, cash - 500);
+        pas += Math.floor(stop.subidos);
+        si++;
+        const old = stop;
+        stop = mkStop(si + st0);
+        setTimeout(() => liberar(old.g), 1500);
+      } else stop.t = 0;
+    }
     if (B.z < stop.z - 30) {
       cash = Math.max(0, cash - 1000);
       si++;
@@ -827,10 +852,11 @@ function upd(dt) {
       liberar(stop.g);
       stop = mkStop(si + st0);
     }
-    setH(
-      "stop",
-      `🚏 Próxima parada: <b>${Math.max(0, Math.round(B.z - stop.z))} m</b>${ins ? " · ¡frená!" : ""}`,
-    );
+    if (!stop.subiendo)
+      setH(
+        "stop",
+        `🚏 Próxima parada: <b>${Math.max(0, Math.round(B.z - stop.z))} m</b>${ins ? " · ¡frená!" : ""}`,
+      );
   }
 
   // cámara

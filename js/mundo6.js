@@ -638,7 +638,7 @@
       V.activo = false;
       return;
     }
-    if (state != "play") return;
+    if (state != "play" || (window.MODO_TRANQUILO && MODO_TRANQUILO())) return; // modo tranquilo: la batalla está en pausa
     D.golpeT -= dt;
     const enLaZona = u < Z0 && u > Z1;
     if (enLaZona) {

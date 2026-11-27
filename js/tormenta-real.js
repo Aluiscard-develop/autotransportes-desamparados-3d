@@ -231,7 +231,7 @@
     S.reloj += dt;
     // ----- empieza sola de vez en cuando, en cualquier zona -----
     if (S.t <= 0) {
-      if (A.sola && (!AP || AP.fase == "calma")) {
+      if (A.sola && (!AP || AP.fase == "calma") && !(window.MODO_TRANQUILO && MODO_TRANQUILO())) {
         S.espera -= dt;
         if (S.espera <= 0) {
           S.espera = R(A.cadaCuanto[0], A.cadaCuanto[1]);

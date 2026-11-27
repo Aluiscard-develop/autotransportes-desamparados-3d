@@ -105,6 +105,14 @@
     const t = reloj,
       play = state == "play" && !MONT.on;
     // empezar (o volver a empezar) cuando el vehículo aparece en otro lado: inicio, reinicio o el mar del ferry
+    // modo tranquilo (sin apocalipsis): no hay avalancha
+    if ((window.MODO_TRANQUILO && MODO_TRANQUILO())) {
+      AV.on = false;
+      g.visible = false;
+      hud.hidden = true;
+      zAnt = B.z;
+      return;
+    }
     if (play && (zAnt == null || Math.abs(B.z - zAnt) > 30 || !AV.on)) empezar();
     zAnt = B.z;
     g.visible = AV.on && !MONT.on && state != "menu";

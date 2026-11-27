@@ -697,7 +697,7 @@
     if (state != "play") return;
     const manejaBus = enBus();
     // ----- cuándo pasan -----
-    if (manejaBus && !S.fase && !B.fl) {
+    if (manejaBus && !S.fase && !B.fl && !(window.MODO_TRANQUILO && MODO_TRANQUILO())) {
       S.cisternaT -= dt;
       if (S.cisternaT <= 0 && !CIS.on) {
         S.cisternaT = R(A.cisternaCada[0], A.cisternaCada[1]);

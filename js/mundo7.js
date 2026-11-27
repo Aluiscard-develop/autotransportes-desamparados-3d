@@ -580,7 +580,7 @@
         h.sp.material.opacity = 0.75 * (1 - h.t);
       });
     }
-    if (juega && enVolcan && enZona(51, -30)) {
+    if (juega && enVolcan && enZona(51, -30) && !(window.MODO_TRANQUILO && MODO_TRANQUILO())) {
       // piedras de fuego
       bombaT -= dt;
       if (bombaT <= 0) {

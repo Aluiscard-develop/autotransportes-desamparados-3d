@@ -1204,3 +1204,18 @@ select option {
   text-align: center;
   pointer-events: none;
 }
+#rutaJaco {
+  display: none;
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 128px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 5px 14px;
+  border-radius: 10px;
+  background: #e65100e6;
+  color: #fff;
+  font: 800 clamp(12px, 2.2vw, 17px) system-ui, Arial, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}

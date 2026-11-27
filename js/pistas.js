@@ -469,11 +469,11 @@
         p.m.rotation.z -= (p.v * dt) / 0.9;
       });
     // ----- tanques en todo el juego -----
-    if (reinicio || !A.tanquesEnTodo || MONT.on) {
+    if (reinicio || !A.tanquesEnTodo || MONT.on || (window.MODO_TRANQUILO && MODO_TRANQUILO())) {
       tanques.forEach((t) => ((t.on = false), (t.g.visible = false)));
       balas.forEach((b) => ((b.t = -1), (b.b.visible = b.av.visible = false)));
     }
-    if (A.tanquesEnTodo && juega) {
+    if (A.tanquesEnTodo && juega && !(window.MODO_TRANQUILO && MODO_TRANQUILO())) {
       const n = Math.max(2, Math.round(A.tanques * Math.min(1, CALIDAD.efectos + 0.3)));
       tanques.forEach((t, i) => {
         if (i >= n) return;

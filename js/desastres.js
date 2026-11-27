@@ -284,7 +284,7 @@
     const juega = state == "play" && !MONT.on;
     // ----- el incendio de la planta química -----
     const u = B.z - CZ,
-      cerca = !MONT.on && u < Z0 + 400 && u > Z0 - 1000 - 300,
+      cerca = !MONT.on && u < Z0 + 150 && u > Z0 - 1000,
       st = estado();
     hud.style.display = cerca && state == "play" ? "block" : "none";
     if (cerca) {
@@ -320,7 +320,7 @@
       });
       if (sc.fog && st.fuego > 0) sc.fog.color.lerp(_humo, 0.5 * st.fuego);
       // explosiones de vez en cuando (más seguido mientras más grande es el fuego)
-      if (juega && st.fuego > 0) {
+      if (juega && st.fuego > 0 && !(window.MODO_TRANQUILO && MODO_TRANQUILO())) {
         estT -= dt;
         if (estT <= 0) {
           estT = R(3, 8) / st.fuego;
@@ -347,7 +347,7 @@
     }
 
     // ----- accidentes en todo el juego -----
-    if (juega && !B.fl) {
+    if (juega && !B.fl && !(window.MODO_TRANQUILO && MODO_TRANQUILO())) {
       accT -= dt;
       if (accT <= 0) {
         accT = R(A.accidenteCada[0], A.accidenteCada[1]);

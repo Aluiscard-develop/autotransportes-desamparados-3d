@@ -159,6 +159,11 @@ const AJUSTES = {
     plataFrenos: 3000, // colones si aguantás sin frenos sin salirte
   },
 
+  // ----- PARADAS DE BUS (js/juego/13-actualizar.js) -----
+  paradas: {
+    segundosPorPasajero: 0.8, // cuánto tarda cada pasajero en subir (hay que esperar a que suban todos)
+  },
+
   // ----- DESASTRES (js/desastres.js) -----
   desastres: {
     horasIncendio: 10, // horas DE VERDAD que dura el incendio de la Planta Química (zona 60)
