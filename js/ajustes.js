@@ -159,6 +159,16 @@ const AJUSTES = {
     plataFrenos: 3000, // colones si aguantás sin frenos sin salirte
   },
 
+  // ----- DESASTRES (js/desastres.js) -----
+  desastres: {
+    horasIncendio: 10, // horas DE VERDAD que dura el incendio de la Planta Química (zona 60)
+    horasApagado: 2, // horas de verdad que pasan apagado antes de que empiece otro
+    accidenteCada: [40, 90], // segundos entre accidentes en la carretera (choques, carros en llamas, explosiones)
+    radioExplosion: 25, // metros que alcanza la explosión del camión
+    danioExplosion: 20,
+    danioChoque: 10, // daño si te metés en un accidente
+  },
+
   // ----- AEROPUERTO Y AVIÓN (js/aeropuerto.js) -----
   aeropuerto: {
     bombaCada: 0.35, // segundos entre bomba y bomba (en modo apocalipsis)

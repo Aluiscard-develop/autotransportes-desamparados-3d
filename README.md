@@ -46,6 +46,8 @@ En celulares y tablets aparecen botones en la pantalla.
 ## Qué tiene
 
 - **🆕 Lo más nuevo:**
+  - **☣ Planta química (zona 60) con un incendio GIGANTE de 10 horas reales:** tanques ardiendo, humo negro altísimo, explosiones y bomberos echando agua. Dura **10 horas de verdad** (aunque cierres el juego sigue quemándose en ese navegador) y cada vez se ve más chiquito hasta que lo apagan; 2 horas después empieza otro. Arriba dice cuánto falta.
+  - **💥 Accidentes en todo el juego:** de vez en cuando hay adelante un choque, un carro volcado, un carro en llamas o un camión en llamas que **explota** cuando te acercás, con policía y ambulancia.
   - **✈ Aeropuerto internacional (zona 59) y Avión de pasajeros (vehículo nuevo):** pista de aterrizaje, terminal, torre de control, hangares y aviones despegando. Con el avión: acelerá para despegar. **En modo normal** llevás pasajeros a otro país (Nicaragua, Panamá, México, Estados Unidos, España, Japón…): arriba dice cuánto falta; cuando llegás, bajá y aterrizá para cobrar el viaje. **En modo apocalipsis** (o Fin del mundo) soltás **bombas** con F (o 💥).
   - **🛣 Curvas, subidas y bajadas:** muchas carreteras ahora tienen curvas a la izquierda y a la derecha (hay que doblar para no salirte) y lomas para subir y bajar (`CURVAS` y `RELIEVE` en `js/juego/01-base.js`).
   - **🏁 Pistas nuevas:** 🏁 Rally de tierra, 🏍 Motocross (lomas para saltar), 🌊 Acantilados (el mar allá abajo) y 🏜 Cañón del desierto.
@@ -167,6 +169,7 @@ En todos los niveles, las piezas de los árboles, casas y postes se juntan al ca
 | [js/trucos.js](js/trucos.js) | El Lowrider con hidráulicos, el caballito, las volteretas y el Fin del mundo (los números en `AJUSTES.trucos`) |
 | [js/accidentes-bus.js](js/accidentes-bus.js) | Los accidentes del bus: camión cisterna e incendio, sin frenos y guindo, y la grúa (números en `AJUSTES.accidentes`) |
 | [js/aeropuerto.js](js/aeropuerto.js) | El aeropuerto (zona 59), el avión de pasajeros, los viajes a otros países y las bombas en modo apocalipsis |
+| [js/desastres.js](js/desastres.js) | La Planta química con el incendio de 10 horas reales (zona 60) y los accidentes en todo el juego (`AJUSTES.desastres`) |
 | [js/pistas.js](js/pistas.js) | Las pistas 55 a 58, los tanques de guerra en todo el juego y más tráfico |
 | [js/vehiculos-mas.js](js/vehiculos-mas.js) | Los vehículos 36 a 40 (buggy, moto, bus de dos pisos, camión militar, monster bus) |
 | [js/condominio.js](js/condominio.js) | La zona 50: el condominio, mi casa, la máquina en su plataforma y la pantalla de la computadora |
