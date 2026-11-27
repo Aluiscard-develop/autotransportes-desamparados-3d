@@ -133,6 +133,97 @@
   grua.visible = false;
   sc.add(grua);
 
+  // ===================== AMBULANCIA, BOMBEROS Y POLICÍA =====================
+  // llegan con las luces prendidas y se parquean alrededor del bus; se van cuando te traen el bus nuevo
+  const luz = (g, c, x, y, z) => caja(g, 0.5, 0.25, 0.4, c, x, y, z, { emissive: c, emissiveIntensity: 1.5 });
+  const hacerAmbulancia = () => {
+    const g = new T.Group();
+    caja(g, 2.3, 2.6, 5, 0xffffff, 0, 1.7, 0.6);
+    caja(g, 2.2, 1.8, 1.8, 0xffffff, 0, 1.3, -2.6);
+    caja(g, 2.32, 0.35, 5, 0xd32f2f, 0, 1.6, 0.6); // franja roja
+    caja(g, 0.25, 0.9, 0.06, 0xd32f2f, 1.17, 2.3, 0.6); // cruz
+    caja(g, 0.06, 0.25, 0.9, 0xd32f2f, 1.17, 2.3, 0.6);
+    return g;
+  };
+  const hacerBomberos = () => {
+    const g = new T.Group();
+    caja(g, 2.6, 2.4, 9, 0xc62828, 0, 1.6, 0.5);
+    caja(g, 2.4, 0.9, 0.1, 0x9ec6e0, 0, 2.3, -4.02);
+    caja(g, 2.62, 0.25, 9, 0xffffff, 0, 1.2, 0.5);
+    caja(g, 0.5, 0.3, 7, 0xb0bec5, 0, 3.1, 1); // escalera
+    caja(g, 1.6, 0.6, 1.6, 0x37474f, 0, 3.1, 3.2);
+    return g;
+  };
+  const hacerPolicia = () => {
+    const g = new T.Group();
+    caja(g, 2, 0.8, 4.4, 0x1a237e, 0, 0.8, 0);
+    caja(g, 1.8, 0.7, 2.2, 0xffffff, 0, 1.5, 0.2);
+    caja(g, 2.02, 0.2, 4.42, 0xffffff, 0, 0.9, 0);
+    return g;
+  };
+  const AYUDA = [
+    { g: hacerAmbulancia(), dx: -4.5, dz: 9, luces: [0xff1744, 0xffffff], alto: 3.1 },
+    { g: hacerBomberos(), dx: -4.8, dz: -10, luces: [0xff1744, 0xff1744], alto: 2.9, bomberos: true },
+    { g: hacerPolicia(), dx: 3.2, dz: 13, luces: [0xff1744, 0x2979ff], alto: 1.95 },
+  ];
+  AYUDA.forEach((a) => {
+    a.l = a.luces.map((c, i) => luz(a.g, c, i ? 0.55 : -0.55, a.alto, a.bomberos ? -3.6 : 0));
+    [-1, 1].forEach((x) =>
+      [-1.4, 1.4].forEach((z) => {
+        const r = cilindro(a.g, 0.45, 0.35, 0x1d1d1d, x * 1.05, 0.45, z * (a.bomberos ? 2 : 1));
+        r.rotation.z = Math.PI / 2;
+      }),
+    );
+    a.g.visible = false;
+    sc.add(a.g);
+  });
+  const ayuda = { t: -1, guindo: false };
+  const llamarAyuda = (guindo) => {
+    ayuda.t = 0;
+    ayuda.guindo = guindo;
+    AYUDA.forEach((a) => (a.g.visible = !(guindo && a.bomberos)));
+    sirena();
+    msg(
+      guindo
+        ? "🚑🚓 ¡Ya vienen la ambulancia y la policía!"
+        : "🚑🚒🚓 ¡Ya vienen la ambulancia, los bomberos y la policía!",
+      2500,
+    );
+  };
+  const sirena = () => {
+    try {
+      if (!AC) return;
+      const t0 = AC.currentTime,
+        o = AC.createOscillator(),
+        v = AC.createGain();
+      o.type = "square";
+      for (let i = 0; i < 6; i++) o.frequency.setValueAtTime(i % 2 ? 640 : 900, t0 + i * 0.4);
+      v.gain.setValueAtTime(0.06, t0);
+      v.gain.linearRampToValueAtTime(0.001, t0 + 2.4);
+      o.connect(v).connect(AC.destination);
+      o.start(t0);
+      o.stop(t0 + 2.5);
+    } catch (e) {}
+  };
+  const moverAyuda = (dt) => {
+    if (ayuda.t < 0) return;
+    ayuda.t += dt;
+    const k = Math.min(1, ayuda.t / 4), // 4 segundos para llegar
+      suave = 1 - (1 - k) * (1 - k);
+    AYUDA.forEach((a, i) => {
+      if (!a.g.visible) return;
+      // vienen desde atrás (la policía y la ambulancia) y desde adelante (los bomberos)
+      const desde = a.dz < 0 ? -160 : 160;
+      a.g.position.set(fijo.x + a.dx, 0, fijo.z + a.dz + desde * (1 - suave));
+      const prende = Math.floor(ayuda.t * 6 + i) % 2;
+      a.l.forEach((l, j) => (l.visible = (j + prende) % 2 == 0));
+    });
+  };
+  const irseAyuda = () => {
+    ayuda.t = -1;
+    AYUDA.forEach((a) => (a.g.visible = false));
+  };
+
   // ===================== EMPEZAR Y TERMINAR =====================
   const fijo = { x: 0, z: 0, h: 0 },
     OFF = { x: 0, y: 0, z: 0, rz: 0 }; // cuánto se corre el bus entero (cae al guindo, la grúa lo levanta)
@@ -147,6 +238,7 @@
     cisterna.visible = false;
     shake = 1;
     boton.style.display = "block";
+    llamarAyuda(false);
     msg(
       `💥🔥 ¡Chocaste con el camión cisterna y el BUS SE INCENDIÓ! Sacá a los ${S.dentro} pasajeros: apretá E (o 🚪) rápido`,
       5000,
@@ -178,6 +270,7 @@
     fijar();
     shake = 1;
     msg("😱🚌 ¡TE FUISTE AL GUINDO! El bus se fue barranco abajo · ya viene la grúa", 4000);
+    llamarAyuda(true);
   };
   const empezarGrua = () => {
     S.fase = "grua";
@@ -185,6 +278,7 @@
     grua.visible = true;
   };
   const busNuevo = () => {
+    irseAyuda();
     S.fase = "";
     grua.visible = false;
     llamas.forEach((l) => (l.material.opacity = 0));
@@ -227,6 +321,7 @@
       S.fase = "";
       CIS.on = cisterna.visible = grua.visible = false;
       boton.style.display = "none";
+      irseAyuda();
     }
     zAnt = B.z;
     if (state != "play") return;
@@ -346,6 +441,7 @@
         busNuevo();
       }
     }
+    moverAyuda(dt);
     if (S.fase == "guindo" || S.fase == "grua") {
       bus.position.x += OFF.x;
       bus.position.y += OFF.y;
