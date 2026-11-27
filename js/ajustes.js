@@ -149,8 +149,8 @@ const AJUSTES = {
   accidentes: {
     cisternaCada: [70, 140], // segundos entre camiones cisterna en tu carril (mínimo, máximo)
     velocidadCisterna: 9, // qué tan rápido va el camión cisterna (metros por segundo)
-    rescateSeg: 20, // segundos que tenés para sacar a los pasajeros del bus incendiado
-    pasajerosMinimos: 8, // cuántos pasajeros hay que sacar como mínimo (aunque el bus vaya vacío)
+    zonaPlantel: 15, // a qué zona te lleva la ambulancia después del incendio (15 = Terminal de buses)
+    pasajerosMinimos: 8, // cuántos pasajeros se bajan del bus incendiado como mínimo (aunque vaya vacío)
     plataPasajero: 500, // colones por cada pasajero que sacás
     sinFrenosCada: [90, 180], // segundos entre una falla de frenos y la siguiente
     sinFrenosSeg: 12, // cuánto dura sin frenos

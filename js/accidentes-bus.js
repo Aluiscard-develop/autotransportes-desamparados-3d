@@ -1,8 +1,11 @@
 // =====================================================================
 // ACCIDENTES DEL BUS. Se carga después de js/trucos.js. Solo pasan manejando un bus.
-//   CAMIÓN CISTERNA · de vez en cuando aparece un camión cisterna adelante en tu carril. Si lo chocás,
-//                     explota y el bus se incendia: tenés que SACAR A LOS PASAJEROS rápido (tecla E o el
-//                     botón 🚪, una vez por pasajero) antes de que se acabe el tiempo.
+//   CAMIÓN CISTERNA · de vez en cuando aparece un camión cisterna adelante en tu carril (arriba sale a
+//                     cuántos metros está). Si lo chocás, explota y el bus se incendia como en la vida real:
+//                     los pasajeros se bajan solos, vos también te bajás (tecla E o 🚪), el bus se va quemando
+//                     poco a poco, la policía cierra la autopista, los bomberos apagan el fuego, la grúa se
+//                     lleva el bus, abren la autopista, otro bus de la empresa recoge a los pasajeros y la
+//                     ambulancia te lleva al plantel de la empresa (INCENDIO, abajo).
 //   SIN FRENOS      · de vez en cuando el bus se queda sin frenos y se va acelerando. Si te salís de la
 //                     carretera te vas AL GUINDO. Si aguantás en la carretera, los frenos vuelven.
 //   GRÚA            · en los dos casos llega una grúa, levanta el bus destruido y se lo lleva;
@@ -117,14 +120,11 @@
   // botón para sacar pasajeros (y tecla E)
   const boton = document.createElement("button");
   boton.id = "btnRescate";
-  boton.textContent = "🚪 ¡SACAR PASAJERO! (E)";
+  boton.textContent = "🚪 Bajarte del bus (E)";
   document.body.appendChild(boton);
   const sacar = () => {
-    if (S.fase != "fuego" || state != "play") return;
-    S.dentro--;
-    S.salvados++;
-    sacarUno();
-    if (S.dentro <= 0) terminarRescate(true);
+    if (S.fase != "incendio" || state != "play" || INC.bajado) return;
+    bajarme(false);
   };
   boton.addEventListener("pointerdown", (e) => {
     e.preventDefault();
@@ -232,7 +232,7 @@
       if (!a.g.visible) return;
       // vienen desde atrás (la policía y la ambulancia) y desde adelante (los bomberos)
       const desde = a.dz < 0 ? -160 : 160;
-      a.g.position.set(fijo.x + a.dx, 0, fijo.z + a.dz + desde * (1 - suave));
+      a.g.position.set(fijo.x + a.dx, 0, fijo.z + a.dz + desde * (1 - suave) + (a.salida || 0));
       const prende = Math.floor(ayuda.t * 6 + i) % 2;
       a.l.forEach((l, j) => (l.visible = (j + prende) % 2 == 0));
     });
@@ -316,7 +316,7 @@
         (p1.g.position.z + p2.g.position.z) / 2 - 0.9,
       );
     // los bomberos echan agua al bus mientras se quema
-    const echando = S.fase == "fuego" && bajan && ayuda.t > 6.5;
+    const echando = S.fase == "incendio" && bajan && ayuda.t > 6.5 && INC.apagado < 1;
     agua.forEach((w, i) => {
       if (!echando) return (w.sp.material.opacity = 0);
       const b = EQUIPO[i % 2];
@@ -331,13 +331,13 @@
     });
     if (echando && !ayuda.dijo) {
       ayuda.dijo = true;
-      msg("🚒💦 ¡Los bomberos están apagando el fuego! Seguí sacando pasajeros", 2200);
+      msg("🚒💦 ¡Los bomberos están apagando el fuego!", 2200);
     }
   };
   const irseAyuda = () => {
     ayuda.t = -1;
     ayuda.dijo = false;
-    AYUDA.forEach((a) => (a.g.visible = false));
+    AYUDA.forEach((a) => ((a.g.visible = false), (a.salida = 0)));
     EQUIPO.forEach((p) => (p.g.visible = false));
     camilla.visible = false;
     agua.forEach((w) => (w.sp.material.opacity = 0));
@@ -348,33 +348,18 @@
     OFF = { x: 0, y: 0, z: 0, rz: 0 }; // cuánto se corre el bus entero (cae al guindo, la grúa lo levanta)
   const fijar = () => Object.assign(fijo, { x: B.x, z: B.z, h: B.h });
   const empezarFuego = () => {
-    S.fase = "fuego";
-    S.t = A.rescateSeg;
-    S.dentro = Math.max(A.pasajerosMinimos, pas);
-    S.salvados = 0;
+    S.fase = "incendio";
+    S.t = 0;
     fijar();
     CIS.on = false;
     cisterna.visible = false;
     shake = 1;
-    boton.style.display = "block";
+    empezarIncendio();
     llamarAyuda(false);
     msg(
-      `💥🔥 ¡Chocaste con el camión cisterna y el BUS SE INCENDIÓ! Sacá a los ${S.dentro} pasajeros: apretá E (o 🚪) rápido`,
+      "💥🔥 ¡Chocaste con el camión cisterna y el BUS SE INCENDIÓ! Los pasajeros se están bajando · ¡bajate vos también! (E)",
       5000,
     );
-  };
-  const terminarRescate = (todos) => {
-    boton.style.display = "none";
-    const plata = S.salvados * A.plataPasajero;
-    cash += plata;
-    pas = 0;
-    msg(
-      todos
-        ? `🦸 ¡Sacaste a todos los pasajeros! +₡${plata.toLocaleString("es-CR")} · ya viene la grúa`
-        : `🚒 Los bomberos sacaron al resto. Salvaste a ${S.salvados} (+₡${plata.toLocaleString("es-CR")}) · ya viene la grúa`,
-      4000,
-    );
-    empezarGrua();
   };
   S.sinFrenos = () => {
     if (S.fase) return;
@@ -412,6 +397,267 @@
     msg("🚌✨ ¡Te trajeron un bus nuevo! Seguí manejando", 3000);
   };
 
+  // ===================== INCENDIO =====================
+  // Cuánto dura cada parte (segundos desde el choque):
+  const TI = {
+    apagar: 12, // los bomberos empiezan a ganarle al fuego
+    apagado: 28, // ya no hay fuego (queda humo blanco)
+    grua: 30, // llega la grúa (8.5 s: llega, levanta y se lo lleva)
+    abren: 38.5, // abren la autopista
+    otroBus: 39, // llega otro bus de la empresa por los pasajeros
+    ambulancia: 47, // te subís a la ambulancia
+    plantel: 53, // llegás al plantel de la empresa
+  };
+  const INC = { quema: 0, apagado: 0, bajado: false, mats: [], otro: null, abierta: false, gente: [] };
+  // el chofer (vos)
+  const chofer = persona(0x1565c0, 0x263238);
+  // conos y barreras para cerrar la autopista (a los dos lados del bus)
+  const conos = new T.Group();
+  [-32, 36].forEach((dz) => {
+    for (let x = -7; x <= 7; x += 1.75) {
+      const c = new T.Mesh(
+        new T.ConeGeometry(0.35, 0.9, 10),
+        new T.MeshStandardMaterial({ color: 0xff6d00 }),
+      );
+      c.position.set(x, 0.45, dz);
+      conos.add(c);
+    }
+    const barrera = caja(conos, 6, 0.4, 0.2, 0xffffff, dz < 0 ? 2 : -2, 1, dz + (dz < 0 ? -1.5 : 1.5));
+    barrera.userData.franjas = true;
+    caja(conos, 6, 0.15, 0.22, 0xd32f2f, dz < 0 ? 2 : -2, 1, dz + (dz < 0 ? -1.5 : 1.5));
+  });
+  conos.visible = false;
+  sc.add(conos);
+  // pantalla negra para el viaje en ambulancia
+  const negro = document.createElement("div");
+  negro.style.cssText =
+    "position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:9;transition:opacity .2s";
+  document.body.appendChild(negro);
+
+  const empezarIncendio = () => {
+    Object.assign(INC, { quema: 0, apagado: 0, bajado: false, abierta: false, dijo: {} });
+    // otro bus igualito (de la misma empresa) para después, antes de que este se queme
+    if (INC.otro) sc.remove(INC.otro);
+    INC.otro = bus.clone(true);
+    INC.otro.visible = false;
+    sc.add(INC.otro);
+    // el bus se va poniendo negro: cada pieza con su propio material (después se devuelve el original)
+    INC.mats = [];
+    bus.traverse((o) => {
+      if (o.isMesh && o.material && !Array.isArray(o.material) && o.material.color) {
+        INC.mats.push([o, o.material]);
+        o.material = o.material.clone();
+        o.userData.colorOrig = o.material.color.clone();
+      }
+    });
+    // los pasajeros que van en el bus (por lo menos unos cuantos)
+    const n = Math.min(gente.length, Math.max(A.pasajerosMinimos, Math.ceil(pas / 3)));
+    INC.pasajeros = Math.max(A.pasajerosMinimos, pas);
+    INC.gente = gente.slice(0, n).map((p, i) => ({
+      p,
+      sale: 0.6 + i * 0.7, // a qué segundo se baja
+      x: fijo.x + 7 + (i % 4) * 1.1, // dónde espera
+      z: fijo.z + 2 + Math.floor(i / 4) * 1.3,
+      estado: "dentro",
+    }));
+    boton.style.display = "block";
+    conos.visible = false;
+  };
+  const bajarme = (solo) => {
+    INC.bajado = true;
+    boton.style.display = "none";
+    chofer.visible = true;
+    chofer.position.set(fijo.x - 1.4, 0, fijo.z - 3);
+    msg(
+      solo ? "🚒 Un bombero te ayudó a bajarte del bus" : "🚪 ¡Te bajaste del bus! Alejate del fuego",
+      2200,
+    );
+  };
+  const devolverMateriales = () => {
+    INC.mats.forEach(([o, m]) => (o.material = m));
+    INC.mats = [];
+  };
+  const terminarIncendio = () => {
+    devolverMateriales();
+    INC.gente.forEach((g) => (g.p.g.visible = false));
+    INC.gente = [];
+    if (INC.otro) INC.otro.visible = false;
+    chofer.visible = false;
+    conos.visible = false;
+    grua.visible = false;
+    boton.style.display = "none";
+    llamas.forEach((l) => (l.material.opacity = 0));
+    humos.forEach((h) => (h.sp.material.opacity = 0));
+    Object.assign(OFF, { x: 0, y: 0, z: 0, rz: 0 });
+    bus.rotation.z = 0;
+    irseAyuda();
+    S.fase = "";
+  };
+  const tickIncendio = (dt) => {
+    S.t += dt;
+    const t = S.t,
+      d = INC.dijo,
+      dice = (k, texto, ms = 3000) => !d[k] && ((d[k] = true), msg(texto, ms));
+    // ----- el fuego crece y después los bomberos lo apagan -----
+    INC.quema = Math.min(1, t / 18);
+    INC.apagado = Math.max(0, Math.min(1, (t - TI.apagar) / (TI.apagado - TI.apagar)));
+    const fuego = INC.quema * (1 - INC.apagado);
+    // el bus se consume poco a poco: se pone negro
+    const negroK = Math.min(0.92, t / 22);
+    INC.mats.forEach(([o]) => o.material.color.copy(o.userData.colorOrig).lerp(_negro, negroK));
+    llamas.forEach((l, i) => {
+      l.material.opacity = fuego * 0.95;
+      l.position.set(
+        fijo.x + Math.sin(i * 2.1) * 1.1,
+        bus.position.y + 1.2 + (i % 3) * (0.8 + fuego * 1.2),
+        fijo.z + (i - 5) * 1.15,
+      );
+      l.scale.set(1.2 + fuego * 2, 1.5 + fuego * 3.5 + Math.random() * 1.5, 1);
+    });
+    const humoK = t < TI.apagado + 6 ? 1 : Math.max(0, 1 - (t - TI.apagado - 6) / 3);
+    humos.forEach((h) => {
+      h.t = (h.t + dt * 0.45) % 1;
+      h.sp.material.color.setHex(INC.apagado >= 1 ? 0xdddddd : 0x2a2a2a); // humo negro; al apagarse, blanco
+      h.sp.position.set(fijo.x + h.t * 5, bus.position.y + 3 + h.t * (10 + fuego * 14), fijo.z);
+      h.sp.scale.setScalar(4 + h.t * (8 + fuego * 10));
+      h.sp.material.opacity = 0.75 * (1 - h.t) * humoK;
+    });
+    if (fuego > 0.5) dice("grande", "🔥🔥 ¡El fuego está consumiendo el bus!", 2500);
+    if (INC.apagado >= 1) dice("apagado", "🚒✅ ¡Los bomberos apagaron el fuego! Ya viene la grúa", 3000);
+    // ----- los pasajeros se bajan solos y esperan a la orilla -----
+    INC.gente.forEach((g, i) => {
+      const p = g.p;
+      if (g.estado == "dentro" && t > g.sale) {
+        g.estado = "baja";
+        p.g.visible = true;
+        p.g.position.set(fijo.x + 1.4, 0, fijo.z - 2.5);
+      }
+      if (g.estado == "baja") {
+        const dx = g.x - p.g.position.x,
+          dz = g.z - p.g.position.z,
+          dist = Math.hypot(dx, dz);
+        if (dist < 0.2) g.estado = "espera";
+        else {
+          const paso = Math.min(dist, 3.2 * dt);
+          p.g.position.x += (dx / dist) * paso;
+          p.g.position.z += (dz / dist) * paso;
+          p.g.rotation.y = Math.atan2(dx, dz);
+        }
+      }
+      if (g.estado == "espera") p.g.rotation.y = Math.PI * 0.75; // miran el bus
+    });
+    if (INC.gente.length && INC.gente.every((g) => g.estado != "dentro" && g.estado != "baja"))
+      dice("bajaron", "🧍🧍 Todos los pasajeros se bajaron y están a salvo", 2500);
+    if (!INC.bajado && t > 10) bajarme(true);
+    // ----- la policía cierra la autopista -----
+    const cerrada = t > 5 && t < TI.abren;
+    conos.visible = cerrada;
+    if (cerrada) {
+      conos.position.set(fijo.x - 3.5, 0, fijo.z);
+      dice("cerrada", "🚓🚧 La policía cerró la autopista", 2500);
+      for (const c of cars) {
+        if (c.vy || Math.abs(c.z - fijo.z) > 60) continue;
+        if (c.z > fijo.z - 30 && c.z < fijo.z) c.z = fijo.z - 30 - R(0, 1);
+        else if (c.z >= fijo.z && c.z < fijo.z + 40) c.z = fijo.z + 40 + R(0, 1);
+      }
+    }
+    if (t > TI.abren) dice("abren", "🚧✅ ¡Abrieron la autopista otra vez!", 2500);
+    // ----- la grúa se lleva el bus quemado -----
+    if (t > TI.grua && t < TI.abren + 1) {
+      grua.visible = true;
+      const tg = t - TI.grua,
+        zLlega = fijo.z - 14,
+        zg = tg < 3 ? zLlega - (1 - tg / 3) * 120 : tg < 5 ? zLlega : zLlega - (tg - 5) * 14;
+      grua.position.set(fijo.x + 0.5, 0, zg);
+      brazo.rotation.x = tg > 3 ? Math.min(0.5, (tg - 3) * 0.3) : 0;
+      if (tg > 3) {
+        OFF.y = Math.min(1, (tg - 3) / 2) * 1.5;
+        OFF.z = tg > 5 ? -(tg - 5) * 14 : 0;
+      }
+      dice("grua", "🏗 La grúa se está llevando el bus quemado", 2500);
+    }
+    if (t > TI.abren + 1) {
+      grua.visible = false;
+      bus.visible = false; // ya se lo llevaron
+    }
+    // ----- otro bus de la empresa recoge a los pasajeros -----
+    if (t > TI.otroBus && INC.otro) {
+      const to = t - TI.otroBus,
+        o = INC.otro;
+      o.visible = true;
+      // llega desde atrás frenando (5 s), espera que se suban (4 s) y se va
+      const parada = fijo.z - 1;
+      const z =
+        to < 5 ? parada + 150 * Math.pow(1 - to / 5, 2) : to < 9 ? parada : parada - Math.pow(to - 9, 2) * 4;
+      o.position.set(fijo.x + 2.5, 0, z);
+      o.rotation.set(0, fijo.h, 0);
+      if (to > 1) dice("otro", "🚌 Llegó otro bus de Autotransportes Desamparados por los pasajeros", 3000);
+      if (to > 5 && to < 9)
+        INC.gente.forEach((g, i) => {
+          if (g.estado != "espera" && g.estado != "sube") return;
+          const empieza = 5 + i * 0.3;
+          if (to < empieza) return;
+          g.estado = "sube";
+          const p = g.p,
+            dx = o.position.x + 1.4 - p.g.position.x,
+            dz = parada - 2.5 - p.g.position.z,
+            dist = Math.hypot(dx, dz);
+          if (dist < 0.3) p.g.visible = false;
+          else {
+            const paso = Math.min(dist, 4 * dt);
+            p.g.position.x += (dx / dist) * paso;
+            p.g.position.z += (dz / dist) * paso;
+            p.g.rotation.y = Math.atan2(dx, dz);
+          }
+        });
+      if (to > 9) INC.gente.forEach((g) => (g.p.g.visible = false));
+      if (to > 9.5 && !d.plata) {
+        d.plata = true;
+        const plata = INC.pasajeros * A.plataPasajero;
+        cash += plata;
+        pas = 0;
+        msg(
+          `🚌 Se llevaron a los ${INC.pasajeros} pasajeros sanos y salvos · +₡${plata.toLocaleString("es-CR")}`,
+          3000,
+        );
+      }
+    }
+    // ----- la ambulancia te lleva al plantel de la empresa -----
+    const amb = AYUDA[0];
+    if (t > TI.ambulancia - 2 && t < TI.ambulancia) {
+      // caminás a la ambulancia
+      const dx = amb.g.position.x + 1.4 - chofer.position.x,
+        dz = amb.g.position.z - chofer.position.z,
+        dist = Math.hypot(dx, dz);
+      if (dist > 0.3) {
+        chofer.position.x += (dx / dist) * Math.min(dist, 4 * dt);
+        chofer.position.z += (dz / dist) * Math.min(dist, 4 * dt);
+        chofer.rotation.y = Math.atan2(dx, dz);
+      }
+      dice("amb", "🚑 Los paramédicos te revisan y te llevan al plantel de la empresa", 3000);
+    }
+    if (t > TI.ambulancia) {
+      chofer.visible = false;
+      amb.salida = (amb.salida || 0) - Math.pow(t - TI.ambulancia, 2) * 1.2 * dt * 10;
+    }
+    negro.style.opacity = t > TI.plantel - 1.5 ? Math.min(1, (t - (TI.plantel - 1.5)) / 1.2).toFixed(2) : "0";
+    if (t > TI.plantel) alPlantel();
+  };
+  // llegás al plantel de la empresa (la Terminal de buses) con un bus nuevo
+  const alPlantel = () => {
+    terminarIncendio();
+    bus.visible = true;
+    dmg = 0;
+    B.v = 0;
+    B.x = 3.5;
+    B.h = 0;
+    B.z = CZ - A.zonaPlantel * 1000 - 60;
+    zAnt = B.z;
+    setTimeout(() => (negro.style.opacity = "0"), 600);
+    msg("🏢🚌 Llegaste al plantel de la empresa · ¡te dieron otro bus! Seguí trabajando", 4500);
+  };
+  const _negro = new T.Color(0x151515);
+
   // los códigos de prueba en la computadora de mi casa
   if (window.GENERADOR) {
     const i = GENERADOR.CODIGOS.findIndex((c) => c[0] == "CALMA");
@@ -437,6 +683,11 @@
   window.mundoTick = function (dt) {
     tickAntes(dt);
     if ((zAnt != null && Math.abs(B.z - zAnt) > 30 && state == "play" && S.fase != "grua") || MONT.on) {
+      if (S.fase == "incendio") {
+        terminarIncendio();
+        bus.visible = true;
+        negro.style.opacity = "0";
+      }
       S.fase = "";
       CIS.on = cisterna.visible = grua.visible = false;
       boton.style.display = "none";
@@ -500,7 +751,7 @@
       }
     }
     // ----- fuego: el bus quieto, ardiendo -----
-    const quemado = S.fase == "fuego" || S.fase == "grua" || S.fase == "guindo";
+    const quemado = S.fase == "incendio" || S.fase == "grua" || S.fase == "guindo";
     if (quemado) {
       B.v = 0;
       B.x = fijo.x;
@@ -508,36 +759,37 @@
       B.h = fijo.h;
       dmg = Math.min(dmg, 90);
     }
-    if (S.fase == "fuego") {
-      S.t -= dt;
-      dmg = Math.min(90, dmg + dt * 3);
-      if (S.t <= 0) terminarRescate(false);
-    }
-    llamas.forEach((l, i) => {
-      l.material.opacity = S.fase == "fuego" ? 0.9 : Math.max(0, l.material.opacity - dt);
-      l.position.set(
-        B.x + Math.sin(i * 2.1) * 1.1,
-        bus.position.y + 1.5 + (i % 3) * 1.1,
-        B.z + (i - 5) * 1.1,
-      );
-      l.scale.set(2.2, 3 + Math.random() * 1.5, 1);
-    });
-    humos.forEach((h) => {
-      if (!quemado) return (h.sp.material.opacity = Math.max(0, h.sp.material.opacity - dt));
-      h.t = (h.t + dt * 0.5) % 1;
-      h.sp.position.set(B.x + h.t * 4, bus.position.y + 3 + h.t * 14, B.z);
-      h.sp.scale.setScalar(4 + h.t * 10);
-      h.sp.material.opacity = 0.7 * (1 - h.t);
-    });
+    // mientras pasa el accidente, la avalancha gigante espera lejos
+    if (quemado && window.AVALANCHA) AVALANCHA.z = Math.max(AVALANCHA.z, B.z + AVALANCHA.dist);
+    if (S.fase == "incendio") tickIncendio(dt);
+    else
+      llamas.forEach((l, i) => {
+        l.material.opacity = S.fase == "fuego" ? 0.9 : Math.max(0, l.material.opacity - dt);
+        l.position.set(
+          B.x + Math.sin(i * 2.1) * 1.1,
+          bus.position.y + 1.5 + (i % 3) * 1.1,
+          B.z + (i - 5) * 1.1,
+        );
+        l.scale.set(2.2, 3 + Math.random() * 1.5, 1);
+      });
+    if (S.fase != "incendio")
+      humos.forEach((h) => {
+        if (!quemado) return (h.sp.material.opacity = Math.max(0, h.sp.material.opacity - dt));
+        h.t = (h.t + dt * 0.5) % 1;
+        h.sp.position.set(B.x + h.t * 4, bus.position.y + 3 + h.t * 14, B.z);
+        h.sp.scale.setScalar(4 + h.t * 10);
+        h.sp.material.opacity = 0.7 * (1 - h.t);
+      });
     // ----- pasajeros corriendo -----
-    gente.forEach((p) => {
-      if (p.t < 0) return;
-      p.t -= dt;
-      p.g.position.x += p.vx * dt;
-      p.g.position.z += p.vz * dt;
-      p.g.rotation.y = Math.atan2(p.vx, p.vz);
-      if (p.t < 0) p.g.visible = false;
-    });
+    if (S.fase != "incendio")
+      gente.forEach((p) => {
+        if (p.t < 0) return;
+        p.t -= dt;
+        p.g.position.x += p.vx * dt;
+        p.g.position.z += p.vz * dt;
+        p.g.rotation.y = Math.atan2(p.vx, p.vz);
+        if (p.t < 0) p.g.visible = false;
+      });
     // ----- al guindo: el bus se va de lado y cae -----
     if (S.fase == "guindo") {
       S.t += dt;
@@ -576,7 +828,7 @@
       }
     }
     moverAyuda(dt);
-    if (S.fase == "guindo" || S.fase == "grua") {
+    if (S.fase == "guindo" || S.fase == "grua" || S.fase == "incendio") {
       bus.position.x += OFF.x;
       bus.position.y += OFF.y;
       bus.position.z += OFF.z;
