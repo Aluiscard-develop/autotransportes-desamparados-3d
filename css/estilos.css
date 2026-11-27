@@ -1173,3 +1173,18 @@ select option {
   background: #d50000;
   animation: sirena 0.4s steps(1) infinite;
 }
+#viaje {
+  display: none;
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 92px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: #0d47a1e6;
+  color: #fff;
+  font: 800 clamp(13px, 2.4vw, 18px) system-ui, Arial, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}

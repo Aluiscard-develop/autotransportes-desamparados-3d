@@ -159,6 +159,12 @@ const AJUSTES = {
     plataFrenos: 3000, // colones si aguantás sin frenos sin salirte
   },
 
+  // ----- AEROPUERTO Y AVIÓN (js/aeropuerto.js) -----
+  aeropuerto: {
+    bombaCada: 0.35, // segundos entre bomba y bomba (en modo apocalipsis)
+    radioBomba: 12, // metros alrededor de la explosión que mandan a volar los carros
+  },
+
   // ----- TRUCOS Y LOWRIDER (js/trucos.js) -----
   trucos: {
     anguloCaballito: 0.5, // qué tanto se levanta la rueda de adelante en el caballito
