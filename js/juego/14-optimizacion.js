@@ -154,6 +154,16 @@ function relieveTick(dt) {
   BEND.x = u;
   BEND.y = relieveH(u); // el terreno se dibuja relativo a la altura bajo el bus
   BEND.w = MONT.on ? 0 : 1;
+  // curvas: el dibujo se dobla de lado relativo a donde va el jugador (js/juego/01-base.js, CURVAS)
+  CURVA.z = u;
+  CURVA.x = curvaX(u);
+  CURVA.y = (curvaX(u + 1) - curvaX(u - 1)) / 2;
+  CURVA.w = BEND.w;
+  // en la curva el vehículo se va hacia afuera: hay que doblar para seguir la carretera
+  if (state == "play" && !MONT.on && !B.fl) {
+    const k2 = curvaX(u + 2) - 2 * curvaX(u) + curvaX(u - 2);
+    B.x -= (k2 / 4) * B.v * B.v * AJUSTES.curvas.empuje * dt;
+  }
   // gravedad: al subir se pierde velocidad, al bajar se gana
   if (state == "play" && !MONT.on && !B.fl && !B.bal && B.y < 1)
     B.v -= 9.8 * 0.55 * relieveP(u) * Math.cos(B.h) * dt;

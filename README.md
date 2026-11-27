@@ -46,6 +46,11 @@ En celulares y tablets aparecen botones en la pantalla.
 ## Qué tiene
 
 - **🆕 Lo más nuevo:**
+  - **🛣 Curvas, subidas y bajadas:** muchas carreteras ahora tienen curvas a la izquierda y a la derecha (hay que doblar para no salirte) y lomas para subir y bajar (`CURVAS` y `RELIEVE` en `js/juego/01-base.js`).
+  - **🏁 Pistas nuevas:** 🏁 Rally de tierra, 🏍 Motocross (lomas para saltar), 🌊 Acantilados (el mar allá abajo) y 🏜 Cañón del desierto.
+  - **🪖 Tanques de guerra en todo el juego** a la orilla de la carretera disparando, y **mucho más tráfico** con decenas de carros, buses de muchos colores y tanques.
+  - **🚙 Vehículos nuevos:** Buggy de arena, Moto de motocross, Bus de dos pisos, Camión militar 6x6 y Monster bus.
+  - **🚌🔥 Accidentes del bus:** si chocás con un **camión cisterna**, el bus se incendia y tenés que **sacar a los pasajeros** apretando E (o 🚪) rápido. Si el bus se queda **sin frenos** y te salís de la carretera, **te vas al guindo**. En los dos casos llega **una grúa**, se lleva el bus destruido y te traen uno nuevo.
   - **🌍 FIN DEL MUNDO (tormenta infinita):** todas las tormentas juntas y sin parar: la Morada con la de Fettuccine, la Roja, la Naranja, la de la vida real, comida, tornados, rayos y avalanchas. Se elige en el menú (🌪 Apocalipsis: **Fin del mundo**) o con el código `FIN` en la computadora de mi casa (`CALMA` la apaga). Arriba se ve cuánto tiempo llevás aguantando.
   - **🚗 Lowrider:** carro bajito morado con aros dorados. **Apretá acelerar y frenar al mismo tiempo** y los hidráulicos lo hacen brincar de adelante y de atrás como los de la vida real; cada 4 brincos da uno grande (+₡300).
   - **🛞 Caballito:** tecla **Q** (o 🛞): levanta la rueda de adelante mientras andás (+₡150 por segundo).
@@ -159,6 +164,9 @@ En todos los niveles, las piezas de los árboles, casas y postes se juntan al ca
 | [js/tormenta-real.js](js/tormenta-real.js) | La tormenta de la vida real: lluvia, viento, rayos, tornados y árboles caídos (los números en `AJUSTES.tormentaReal`) |
 | [js/vehiculos-nuevos.js](js/vehiculos-nuevos.js) | El Tanque rápido destructor (con cañón) y el Trike amarillo (maestría del trike) |
 | [js/trucos.js](js/trucos.js) | El Lowrider con hidráulicos, el caballito, las volteretas y el Fin del mundo (los números en `AJUSTES.trucos`) |
+| [js/accidentes-bus.js](js/accidentes-bus.js) | Los accidentes del bus: camión cisterna e incendio, sin frenos y guindo, y la grúa (números en `AJUSTES.accidentes`) |
+| [js/pistas.js](js/pistas.js) | Las pistas 55 a 58, los tanques de guerra en todo el juego y más tráfico |
+| [js/vehiculos-mas.js](js/vehiculos-mas.js) | Los vehículos 36 a 40 (buggy, moto, bus de dos pisos, camión militar, monster bus) |
 | [js/condominio.js](js/condominio.js) | La zona 50: el condominio, mi casa, la máquina en su plataforma y la pantalla de la computadora |
 | [js/mundo7.js](js/mundo7.js) | Las zonas 51 a 54: Volcán, Playa del Caribe, Mundo de dulces y Ciudad del futuro |
 | [js/tiendas.js](js/tiendas.js) | Las tiendas de celulares CeluTuanis: en qué zonas están (`TIENDAS`), cómo se ven y la plata que dan |

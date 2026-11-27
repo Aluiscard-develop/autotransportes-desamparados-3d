@@ -99,6 +99,12 @@
     saltos: 0,
   };
   let zAnt = null;
+  addEventListener("keydown", (e) => {
+    if ((e.code == "KeyT" || e.key == "t" || e.key == "T") && !e.repeat) TR.pedido = true;
+  });
+  document
+    .querySelectorAll('[data-k="TT"]')
+    .forEach((b) => b.addEventListener("pointerdown", () => (TR.pedido = true)));
   const tickAntes = window.mundoTick;
   window.mundoTick = function (dt) {
     tickAntes(dt);
@@ -127,12 +133,16 @@
       cartel.textContent = `🌍 FIN DEL MUNDO · ∞ · ${Math.floor(tiempoFin / 60)}:${String(Math.floor(tiempoFin % 60)).padStart(2, "0")}`;
 
     if (!cur || state != "play") return;
+    if (!TR.avisado && juega && (TR.reloj = (TR.reloj || 0) + dt) > 4) {
+      TR.avisado = true;
+      msg("🛞 Q = caballito · 🤸 T = voltereta", 3500);
+    }
     const enPiso = !B.fl && !B.bal && B.y < 0.05;
     const G = keys.ArrowUp || keys.KeyW || keys.TG,
       Br = keys.ArrowDown || keys.KeyS || keys.TB;
 
     // ----- caballito: levantar la rueda de adelante -----
-    const quiere = (keys.KeyQ || keys.TQ) && enPiso && Math.abs(B.v) > 2 && !PV.lowrider;
+    const quiere = (keys.KeyQ || keys.TQ) && enPiso; // funciona con todos los vehículos, aunque vayas despacio
     TR.cabA += ((quiere ? A.anguloCaballito : 0) - TR.cabA) * Math.min(1, dt * 6);
     if (quiere) TR.cabT += dt;
     else if (TR.cabT > 0) {
@@ -149,25 +159,36 @@
     }
 
     // ----- voltereta -----
-    const boton = keys.KeyT || keys.TT;
-    if (juega && boton && !TR.tPrev && !TR.girando) {
-      if (enPiso && Math.abs(B.v) > 4) {
+    // TR.pedido: se anota al apretar T (o 🤸) aunque la soltés antes del siguiente cuadro (PCs lentas)
+    const boton = keys.KeyT || keys.TT,
+      pide = TR.pedido || (boton && !TR.tPrev);
+    TR.pedido = false;
+    if (juega && pide && !TR.girando) {
+      if (enPiso || B.ron) {
         B.vy = A.salto;
         B.bal = 1;
         B.truco = 1; // al caer no se daña (js/juego/13-actualizar.js)
         TR.girando = true;
         TR.enAire = false;
         TR.ang = 0;
+        TR.dur = (2 * A.salto) / 20 - 0.05;
+      } else if (B.bal) {
+        // ya vas en el aire (un salto del motocross o una rampa): la vuelta dura lo que falta para caer
+        B.truco = 1;
+        TR.girando = true;
+        TR.enAire = false;
+        TR.ang = 0;
+        TR.dur = Math.max(0.45, (B.vy + Math.sqrt(Math.max(0, B.vy * B.vy + 40 * B.y))) / 20 - 0.05);
       } else if (B.fl) {
         TR.girando = true;
         TR.enAire = true; // rizo con el trike
         TR.ang = 0;
-      }
+      } else msg("🤸 Esperá a caer al piso para la siguiente voltereta", 1200);
     }
     TR.tPrev = boton;
     if (TR.girando) {
       const vuelta = Math.PI * 2;
-      TR.ang = Math.min(vuelta, TR.ang + (dt * vuelta) / (TR.enAire ? 1.6 : (2 * A.salto) / 20 - 0.05));
+      TR.ang = Math.min(vuelta, TR.ang + (dt * vuelta) / (TR.enAire ? 1.6 : TR.dur));
       cur.rotation.x = TR.ang;
       cur.position.y += Math.sin(TR.ang / 2) * 1.2;
       if (TR.enAire && TR.ang >= vuelta) {

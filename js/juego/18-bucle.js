@@ -24,15 +24,18 @@ function loop(n) {
   try {
     const py = cam.position.y;
     _qCam.copy(cam.quaternion);
+    const px = cam.position.x;
     cam.position.y += bendY(cam.position.z);
+    cam.position.x += bendX(cam.position.z);
     if (cm_ == 0 || MIRA < 0) {
       const tz = B.z - Math.cos(B.h) * 22 * MIRA;
-      cam.lookAt(B.x - Math.sin(B.h) * 22 * MIRA, 2.6 + B.y + bendY(tz), tz);
+      cam.lookAt(B.x - Math.sin(B.h) * 22 * MIRA + bendX(tz), 2.6 + B.y + bendY(tz), tz);
     }
     CALIDAD.antesDeDibujar(); // nivel Bajo: niebla más cerca y no dibuja lo que queda detrás
     rd.render(sc, cam);
     CALIDAD.despuesDeDibujar();
     cam.position.y = py;
+    cam.position.x = px;
     cam.quaternion.copy(_qCam);
   } catch (e) {
     console.error(e);

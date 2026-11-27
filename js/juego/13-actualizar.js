@@ -20,6 +20,13 @@ function romperAla() {
     end();
   }
 }
+// cuántos carros puede haber cerca: más en gráficos altos, menos en Bajo
+const carrosMax = () => {
+  const c = AJUSTES.trafico.carros;
+  return CALIDAD.nivel == "ultra"
+    ? c.ultra
+    : Math.round(c.bajo + (c.normal - c.bajo) * Math.min(1, CALIDAD.efectos));
+};
 function upd(dt) {
   const L = keys.ArrowLeft || keys.KeyA || keys.TL,
     Rt = keys.ArrowRight || keys.KeyD || keys.TR,
@@ -111,7 +118,11 @@ function upd(dt) {
             dmg = 100;
             end();
           }
-        } else msg(B.alaRota ? "🛬 Aterrizaste con el ala dañada · 🔧 ¡ya quedó arreglada!" : "🛬 Aterrizaste", 2500);
+        } else
+          msg(
+            B.alaRota ? "🛬 Aterrizaste con el ala dañada · 🔧 ¡ya quedó arreglada!" : "🛬 Aterrizaste",
+            2500,
+          );
         B.alaRota = 0;
         B.fl = 0;
         B.vy = 0;
@@ -197,7 +208,10 @@ function upd(dt) {
         [-8800, 123],
       ].some((a) => Math.abs(B.z - (wo.position.z + a[0])) < a[1]);
     let wh = 0;
-    if ((zw == 1 || zw == 4 || zw == 9 || zw == 25 || zw == 30 || zw == 35 || zw == 41) && Math.abs(B.x) < 0.55 + PV.hw) {
+    if (
+      (zw == 1 || zw == 4 || zw == 9 || zw == 25 || zw == 30 || zw == 35 || zw == 41) &&
+      Math.abs(B.x) < 0.55 + PV.hw
+    ) {
       B.x = B.x < 0 ? -0.55 - PV.hw : 0.55 + PV.hw;
       wh = 1;
     }
@@ -255,7 +269,8 @@ function upd(dt) {
   if (cur.userData.wing) {
     const ala = cur.userData.wing,
       ahora = performance.now();
-    ala.rotation.z = Math.sin(ahora / 700) * 0.04 - B.st * 0.12 + (B.alaRota ? 0.34 + Math.sin(ahora / 85) * 0.06 : 0);
+    ala.rotation.z =
+      Math.sin(ahora / 700) * 0.04 - B.st * 0.12 + (B.alaRota ? 0.34 + Math.sin(ahora / 85) * 0.06 : 0);
     ala.rotation.x = B.alaRota ? Math.sin(ahora / 120) * 0.08 : 0; // aletea, está suelta
     cur.userData.pr.rotation.z += dt * 70 * (PV.helice || 1);
   }
@@ -295,7 +310,10 @@ function upd(dt) {
   }
   if (!rbMsg && B.z > RZ && B.z - RZ < 110) {
     rbMsg = 1;
-    msg("🚧 Rotonda de La Y Griega EN OBRAS: rodeá la isla o usá el carril externo de la derecha (pasa directo)", 4000);
+    msg(
+      "🚧 Rotonda de La Y Griega EN OBRAS: rodeá la isla o usá el carril externo de la derecha (pasa directo)",
+      4000,
+    );
   }
   const cy = Math.floor((-B.z + 100) / CICLO);
   if (cy != cyc) {
@@ -345,10 +363,19 @@ function upd(dt) {
   water.position.set(B.x, wy, B.z);
   const clz = CLIMA[zl] || {};
   ground.material.color.setHex(
-    clz.suelo != null ? clz.suelo : zl == 24 ? 0xa8a27a : zl == 3 || zl == 5 || zl == 6 || zl == 27 ? 0x8fb080 : 0xffffff,
+    clz.suelo != null
+      ? clz.suelo
+      : zl == 24
+        ? 0xa8a27a
+        : zl == 3 || zl == 5 || zl == 6 || zl == 27
+          ? 0x8fb080
+          : 0xffffff,
   );
-  const fn = (clz.niebla ? clz.niebla[0] : zl == 24 ? 6 : zl == 3 || zl == 5 || zl == 6 ? 40 : 90) * (1 - 0.3 * rnv),
-    ff = (clz.niebla ? clz.niebla[1] : zl == 24 ? 150 : zl == 3 || zl == 5 || zl == 6 ? 330 : 560) * (1 - 0.4 * rnv);
+  const fn =
+      (clz.niebla ? clz.niebla[0] : zl == 24 ? 6 : zl == 3 || zl == 5 || zl == 6 ? 40 : 90) * (1 - 0.3 * rnv),
+    ff =
+      (clz.niebla ? clz.niebla[1] : zl == 24 ? 150 : zl == 3 || zl == 5 || zl == 6 ? 330 : 560) *
+      (1 - 0.4 * rnv);
   sc.fog.near += (fn - sc.fog.near) * Math.min(1, dt);
   sc.fog.far += (ff - sc.fog.far) * Math.min(1, dt);
   const tz = wo.position.z - 4250;
@@ -664,7 +691,7 @@ function upd(dt) {
           ? 62
           : [16, 17].includes(zoneAt(B.z - 250))
             ? 14
-            : 60);
+            : carrosMax()); // AJUSTES.trafico.carros (js/ajustes.js)
     n++
   )
     spawn(B.z - R(120, 650));

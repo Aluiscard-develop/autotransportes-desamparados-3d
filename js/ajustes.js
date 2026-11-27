@@ -22,6 +22,32 @@ const AJUSTES = {
     auto: { fpsMeta: 50, fpsSubir: 57, resolucionMinima: 0.55 },
   },
 
+  // ----- CURVAS (js/juego/01-base.js, CURVAS dice en qué zonas hay curvas y qué tan fuertes) -----
+  curvas: {
+    empuje: 0.35, // qué tanto te saca la curva hacia afuera (0 = nada, la carretera dobla sola)
+  },
+
+  // ----- TRÁFICO -----
+  trafico: {
+    carros: { ultra: 120, normal: 95, bajo: 55 }, // cuántos carros puede haber cerca (antes eran 60)
+    buses: 0.12, // de cada carro nuevo, qué parte es un bus (hay de muchos colores)
+    tanques: 0.04, // de cada carro nuevo, qué parte es un tanque de guerra
+  },
+
+  // ----- PISTAS NUEVAS Y TANQUES EN TODO EL JUEGO (js/pistas.js) -----
+  pistas: {
+    altoLoma: 2.4, // qué tan altas son las lomas del motocross (metros)
+    lomaCada: 95, // metros entre una loma y la siguiente
+    plataSalto: 200, // colones por cada salto en el motocross
+    alturaAcantilado: 70, // qué tan alto es el acantilado sobre el mar
+    danioAcantilado: 8, // daño si te pegás contra la baranda del acantilado
+    tanquesEnTodo: true, // false = sin tanques de guerra a la orilla de la carretera
+    tanques: 4, // cuántos tanques a la vez (máximo 6; en gráficos Bajo, menos)
+    tanqueDispara: [4, 8], // segundos entre disparos de cada tanque (mínimo, máximo)
+    alCamino: 0.25, // de cada disparo, qué parte cae en la carretera (con círculo rojo de aviso)
+    danioTanque: 10,
+  },
+
   // ----- TRIKE (ultraligero) -----
   // Si vas volando y le pegás a un carro, el ala se daña: ya no sube y baja despacio hasta el piso.
   // Al aterrizar queda arreglada. (js/juego/13-actualizar.js, busca ALA DAÑADA)
@@ -119,9 +145,23 @@ const AJUSTES = {
     danioArbol: 10,
   },
 
+  // ----- ACCIDENTES DEL BUS (js/accidentes-bus.js) · solo manejando un bus -----
+  accidentes: {
+    cisternaCada: [70, 140], // segundos entre camiones cisterna en tu carril (mínimo, máximo)
+    velocidadCisterna: 9, // qué tan rápido va el camión cisterna (metros por segundo)
+    rescateSeg: 20, // segundos que tenés para sacar a los pasajeros del bus incendiado
+    pasajerosMinimos: 8, // cuántos pasajeros hay que sacar como mínimo (aunque el bus vaya vacío)
+    plataPasajero: 500, // colones por cada pasajero que sacás
+    sinFrenosCada: [90, 180], // segundos entre una falla de frenos y la siguiente
+    sinFrenosSeg: 12, // cuánto dura sin frenos
+    acelerarSinFrenos: 1.6, // cuánto se acelera solo el bus sin frenos (metros por segundo cada segundo)
+    orilla: 11, // si te salís más de esto del centro de la carretera, te vas al guindo
+    plataFrenos: 3000, // colones si aguantás sin frenos sin salirte
+  },
+
   // ----- TRUCOS Y LOWRIDER (js/trucos.js) -----
   trucos: {
-    anguloCaballito: 0.38, // qué tanto se levanta la rueda de adelante en el caballito
+    anguloCaballito: 0.5, // qué tanto se levanta la rueda de adelante en el caballito
     plataCaballito: 150, // colones por cada segundo de caballito (si dura más de 1 segundo)
     salto: 11, // qué tan alto brinca para la voltereta
     plataVoltereta: 2000, // colones por una voltereta perfecta
