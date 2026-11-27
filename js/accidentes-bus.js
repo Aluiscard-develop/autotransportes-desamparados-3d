@@ -41,6 +41,24 @@
   cisterna.visible = false;
   sc.add(cisterna);
   const CIS = { on: false, x: 0, z: 0 };
+  const avisoCis = document.createElement("div");
+  avisoCis.id = "avisoCis";
+  document.body.appendChild(avisoCis);
+  const pito = () => {
+    try {
+      if (!AC) return;
+      const t0 = AC.currentTime,
+        o = AC.createOscillator(),
+        v = AC.createGain();
+      o.type = "square";
+      o.frequency.value = 1180;
+      v.gain.setValueAtTime(0.05, t0);
+      v.gain.exponentialRampToValueAtTime(0.001, t0 + 0.12);
+      o.connect(v).connect(AC.destination);
+      o.start(t0);
+      o.stop(t0 + 0.13);
+    } catch (e) {}
+  };
   S.cis = CIS;
   S.cisterna = () => {
     Object.assign(CIS, { on: true, x: B.x > 0 ? 3.5 : -3.5, z: B.z - 220 });
@@ -218,10 +236,111 @@
       const prende = Math.floor(ayuda.t * 6 + i) % 2;
       a.l.forEach((l, j) => (l.visible = (j + prende) % 2 == 0));
     });
+    moverEquipo(dt);
+  };
+  // ----- la gente que se baja: bomberos (rojo, casco amarillo) con manguera, paramédicos (blanco) con
+  // camilla y policías (azul) que hacen señas. Caminan desde su vehículo hasta su lugar al lado del bus.
+  const persona = (ropa, casco) => {
+    const g = new T.Group();
+    caja(g, 0.55, 0.8, 0.32, ropa, 0, 1.05, 0);
+    caja(g, 0.36, 0.36, 0.36, 0xf1c27d, 0, 1.65, 0);
+    caja(g, 0.42, 0.16, 0.42, casco, 0, 1.9, 0);
+    caja(g, 0.18, 0.65, 0.18, 0x263238, -0.13, 0.33, 0);
+    caja(g, 0.18, 0.65, 0.18, 0x263238, 0.13, 0.33, 0);
+    const brazo = caja(g, 0.16, 0.6, 0.16, ropa, 0.38, 1.15, 0);
+    g.userData.brazo = brazo;
+    g.visible = false;
+    sc.add(g);
+    return g;
+  };
+  // [qué vehículo (0 ambulancia, 1 bomberos, 2 policía), dónde se para respecto al bus (x, z), qué hace]
+  const EQUIPO = [
+    [1, -2.6, -4, "manguera"],
+    [1, -2.6, 2, "manguera"],
+    [0, -3, 6, "camilla"],
+    [0, -1.8, 6.5, "camilla"],
+    [2, 2.6, 9, "senas"],
+    [2, 5.5, 6, "senas"],
+  ].map(([v, x, z, hace]) => ({
+    v,
+    x,
+    z,
+    hace,
+    g: persona([0xffffff, 0xc62828, 0x1a237e][v], [0xd32f2f, 0xffd600, 0x111111][v]),
+  }));
+  const camilla = caja(new T.Group(), 0.7, 0.2, 2, 0xeeeeee, 0, 0, 0);
+  sc.add(camilla);
+  camilla.visible = false;
+  const agua = [];
+  for (let i = 0; i < 16; i++) {
+    const sp = new T.Sprite(
+      new T.SpriteMaterial({
+        map: humoTex,
+        color: 0xb3e5fc,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+      }),
+    );
+    sc.add(sp);
+    agua.push({ sp, t: i / 16 });
+  }
+  const moverEquipo = (dt) => {
+    const bajan = ayuda.t > 4; // ya llegaron: se bajan
+    EQUIPO.forEach((p, i) => {
+      const a = AYUDA[p.v];
+      p.g.visible = bajan && a.g.visible;
+      if (!p.g.visible) return;
+      const k = Math.min(1, (ayuda.t - 4 - i * 0.25) / 2), // 2 segundos caminando
+        desdeX = a.g.position.x + 1.4,
+        desdeZ = a.g.position.z,
+        hastaX = fijo.x + p.x,
+        hastaZ = fijo.z + p.z;
+      const kk = Math.max(0, k);
+      p.g.position.set(desdeX + (hastaX - desdeX) * kk, 0, desdeZ + (hastaZ - desdeZ) * kk);
+      p.g.rotation.y =
+        kk < 1 ? Math.atan2(hastaX - desdeX, hastaZ - desdeZ) : Math.atan2(fijo.x - hastaX, fijo.z - hastaZ);
+      const brazo = p.g.userData.brazo;
+      if (p.hace == "senas")
+        brazo.rotation.x = kk >= 1 ? -1.6 + Math.sin(ayuda.t * 6 + i) * 0.6 : 0; // hace señas al tráfico
+      else if (p.hace == "manguera") brazo.rotation.x = kk >= 1 ? -1.5 : 0;
+      else brazo.rotation.x = kk >= 1 ? -0.7 : 0;
+    });
+    // la camilla entre los dos paramédicos
+    const [p1, p2] = EQUIPO.filter((p) => p.hace == "camilla");
+    camilla.visible = p1.g.visible;
+    if (camilla.visible)
+      camilla.position.set(
+        (p1.g.position.x + p2.g.position.x) / 2,
+        0.85,
+        (p1.g.position.z + p2.g.position.z) / 2 - 0.9,
+      );
+    // los bomberos echan agua al bus mientras se quema
+    const echando = S.fase == "fuego" && bajan && ayuda.t > 6.5;
+    agua.forEach((w, i) => {
+      if (!echando) return (w.sp.material.opacity = 0);
+      const b = EQUIPO[i % 2];
+      w.t = (w.t + dt * 1.6) % 1;
+      w.sp.position.set(
+        b.g.position.x + (fijo.x - b.g.position.x) * w.t,
+        1.4 + Math.sin(w.t * Math.PI) * 1.2,
+        b.g.position.z + (fijo.z + R(-2, 2) - b.g.position.z) * w.t,
+      );
+      w.sp.scale.setScalar(0.6 + w.t * 1.8);
+      w.sp.material.opacity = 0.75 * (1 - w.t * 0.6);
+    });
+    if (echando && !ayuda.dijo) {
+      ayuda.dijo = true;
+      msg("🚒💦 ¡Los bomberos están apagando el fuego! Seguí sacando pasajeros", 2200);
+    }
   };
   const irseAyuda = () => {
     ayuda.t = -1;
+    ayuda.dijo = false;
     AYUDA.forEach((a) => (a.g.visible = false));
+    EQUIPO.forEach((p) => (p.g.visible = false));
+    camilla.visible = false;
+    agua.forEach((w) => (w.sp.material.opacity = 0));
   };
 
   // ===================== EMPEZAR Y TERMINAR =====================
@@ -339,7 +458,22 @@
         S.sinFrenos();
       }
     }
-    // ----- el camión cisterna -----
+    // ----- el camión cisterna (con aviso de qué tan cerca está) -----
+    const dCis = CIS.on && !S.fase ? B.z - CIS.z : -1;
+    avisoCis.style.display = dCis > 0 && dCis < 260 && state == "play" ? "block" : "none";
+    if (dCis > 0) {
+      const mismoCarril = Math.abs(B.x - CIS.x) < PV.hw + 1.5;
+      avisoCis.textContent = `🚛⚠ Camión cisterna a ${Math.round(dCis)} m${mismoCarril ? " · ¡EN TU CARRIL!" : ""}`;
+      avisoCis.className = dCis < 70 && mismoCarril ? "peligro" : "";
+      // pitido cada vez más seguido cuando estás cerca y en el mismo carril
+      if (mismoCarril && dCis < 120) {
+        CIS.pitoT = (CIS.pitoT || 0) - dt;
+        if (CIS.pitoT <= 0) {
+          CIS.pitoT = 0.15 + dCis / 160;
+          pito();
+        }
+      }
+    }
     if (CIS.on) {
       CIS.z -= A.velocidadCisterna * dt;
       cisterna.position.set(CIS.x, 0, CIS.z);
