@@ -707,6 +707,12 @@ select option {
 .t[data-k="TF"] {
   right: 260px;
 }
+.t[data-k="TQ"] {
+  left: 260px;
+}
+.t[data-k="TT"] {
+  left: 342px;
+}
 
 /* ===== Pantallas chicas (celulares y laptops chicas) =====
    Celular de pie: los paneles se achican, la parada y la avalancha van debajo de los paneles
@@ -852,6 +858,16 @@ select option {
   .t[data-k="TF"] {
     right: 74px;
   }
+  .t[data-k="TQ"],
+  .t[data-k="TT"] {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
+  }
+  .t[data-k="TQ"] {
+    left: 74px;
+  }
+  .t[data-k="TT"] {
+    left: 140px;
+  }
 }
 /* celular acostado */
 @media (max-height: 500px) and (min-width: 601px) {
@@ -895,6 +911,12 @@ select option {
   }
   .t[data-k="TF"] {
     right: 208px;
+  }
+  .t[data-k="TQ"] {
+    left: 208px;
+  }
+  .t[data-k="TT"] {
+    left: 274px;
   }
 }
 
@@ -1093,4 +1115,23 @@ select option {
     font-size: 15px;
     padding: 10px 16px;
   }
+}
+
+/* ===== FIN DEL MUNDO (js/trucos.js) ===== */
+#finmundo {
+  display: none;
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 128px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 5px 14px;
+  border-radius: 10px;
+  font: 900 clamp(12px, 2.3vw, 19px) system-ui, Arial, sans-serif;
+  color: #fff;
+  text-shadow: 0 2px 6px #000;
+  white-space: nowrap;
+  pointer-events: none;
+  background: linear-gradient(90deg, #212121, #b71c1c, #212121);
+  box-shadow: 0 0 16px #ff1744aa;
 }

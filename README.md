@@ -46,6 +46,10 @@ En celulares y tablets aparecen botones en la pantalla.
 ## Qué tiene
 
 - **🆕 Lo más nuevo:**
+  - **🌍 FIN DEL MUNDO (tormenta infinita):** todas las tormentas juntas y sin parar: la Morada con la de Fettuccine, la Roja, la Naranja, la de la vida real, comida, tornados, rayos y avalanchas. Se elige en el menú (🌪 Apocalipsis: **Fin del mundo**) o con el código `FIN` en la computadora de mi casa (`CALMA` la apaga). Arriba se ve cuánto tiempo llevás aguantando.
+  - **🚗 Lowrider:** carro bajito morado con aros dorados. **Apretá acelerar y frenar al mismo tiempo** y los hidráulicos lo hacen brincar de adelante y de atrás como los de la vida real; cada 4 brincos da uno grande (+₡300).
+  - **🛞 Caballito:** tecla **Q** (o 🛞): levanta la rueda de adelante mientras andás (+₡150 por segundo).
+  - **🤸 Volteretas:** tecla **T** (o 🤸): brinca y da una vuelta completa en el aire (+₡2 000 si cae bien). Volando con el trike hace un rizo (+₡1 000).
   - **💥 Tanque rápido destructor:** rápido (más de 100 km/h), pesado (aplasta los carros y casi no se daña) y con **cañón**: tecla **F** (o el botón 💥 en el celular) dispara hacia adelante y manda a volar los carros.
   - **🟡 Trike amarillo (maestría del trike):** más velocidad en el piso y volando, **ala indestructible** (no se daña al pegarle a un carro) y **hélice mejorada** de 3 palas que gira más rápido y lo hace subir más rápido.
   - **⛈🌪 Tormenta de la vida real:** pasa sola de vez en cuando **en cualquier zona** (y con el código `REAL` en la computadora de mi casa). Cielo gris oscuro, **aguacero**, **viento** que te empuja de lado, **rayos** que caen cerca de la carretera, **tornados grises** que levantan carros y escombros, **árboles que se caen atravesados** en la carretera y carros patinando por todos lados. Dura 90 segundos; si la aguantás: +₡25 000.
@@ -154,6 +158,7 @@ En todos los niveles, las piezas de los árboles, casas y postes se juntan al ca
 | [js/tormentas-colores.js](js/tormentas-colores.js) | El Generador de Tormentas: los códigos de la computadora, la máquina, la Tormenta Roja (tornado de papas), la Naranja (jugo y totopos), las avalanchas de comida y la Ultra Pro Max |
 | [js/tormenta-real.js](js/tormenta-real.js) | La tormenta de la vida real: lluvia, viento, rayos, tornados y árboles caídos (los números en `AJUSTES.tormentaReal`) |
 | [js/vehiculos-nuevos.js](js/vehiculos-nuevos.js) | El Tanque rápido destructor (con cañón) y el Trike amarillo (maestría del trike) |
+| [js/trucos.js](js/trucos.js) | El Lowrider con hidráulicos, el caballito, las volteretas y el Fin del mundo (los números en `AJUSTES.trucos`) |
 | [js/condominio.js](js/condominio.js) | La zona 50: el condominio, mi casa, la máquina en su plataforma y la pantalla de la computadora |
 | [js/mundo7.js](js/mundo7.js) | Las zonas 51 a 54: Volcán, Playa del Caribe, Mundo de dulces y Ciudad del futuro |
 | [js/tiendas.js](js/tiendas.js) | Las tiendas de celulares CeluTuanis: en qué zonas están (`TIENDAS`), cómo se ven y la plata que dan |

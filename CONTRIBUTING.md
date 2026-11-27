@@ -234,6 +234,12 @@ Fettuccine sola (`APOCALIPSIS.fase == "fettuccine"`, `APOCALIPSIS.turno` cuenta 
   Lo especial del trike amarillo: `fs` (velocidad volando), `sube`, `helice` y `alaFuerte` (ala que no se daña).
 - El Trike azul y el amarillo usan el mismo dibujo (`ARMAR_TRIKE` en `js/trike-azul.js`) con otros colores.
 
+## Trucos, Lowrider y Fin del mundo (`js/trucos.js`)
+
+- Los números están en `AJUSTES.trucos` (qué tan alto brinca, cuánta plata da cada truco, qué tan seguido
+  brinca el lowrider). Las volteretas y los brincos del lowrider ponen `B.truco = 1` para que caer no dañe.
+- El Fin del mundo mantiene prendidas todas las tormentas mientras `FIN_DEL_MUNDO.on` sea `true`.
+
 ## Mundos nuevos (`js/mundo7.js`)
 
 - Cada zona empieza con `nuevaZona(número, nombre, clima)`: el clima trae el color del suelo, la neblina y

@@ -119,6 +119,18 @@ const AJUSTES = {
     danioArbol: 10,
   },
 
+  // ----- TRUCOS Y LOWRIDER (js/trucos.js) -----
+  trucos: {
+    anguloCaballito: 0.38, // qué tanto se levanta la rueda de adelante en el caballito
+    plataCaballito: 150, // colones por cada segundo de caballito (si dura más de 1 segundo)
+    salto: 11, // qué tan alto brinca para la voltereta
+    plataVoltereta: 2000, // colones por una voltereta perfecta
+    plataRizo: 1000, // colones por un rizo volando con el trike
+    hidraulicos: 0.42, // segundos entre brinco y brinco del lowrider
+    saltoLowrider: 6, // qué tan alto es el brinco grande del lowrider (cada 4 brincos)
+    plataLowrider: 300, // colones por cada brinco grande
+  },
+
   // ----- CARRETERA PARTIDA (js/carretera-partida.js) · pasa durante la Tormenta Morada -----
   // Adelante de vos la carretera se raja por la línea del centro y una mitad se hunde.
   carreteraPartida: {

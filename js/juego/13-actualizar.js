@@ -151,7 +151,8 @@ function upd(dt) {
       B.vy = 0;
       B.bal = 0;
       shake = 0.7;
-      if (!PV.crush && zoneAt(B.z) != 18) {
+      if (!PV.crush && zoneAt(B.z) != 18 && !B.truco) {
+        // B.truco: volteretas y brincos del lowrider (js/trucos.js) no dañan
         dmg += 4;
         if (dmg >= 100) {
           dmg = 100;
