@@ -9,7 +9,7 @@ const _v1 = new T.Vector3(),
 // el ala se daña: se tuerce, el trike se ladea, ya no podés subir y vas bajando despacio hasta el piso.
 // Al aterrizar queda arreglada. Qué tan rápido baja: AJUSTES.trike (js/ajustes.js).
 function romperAla() {
-  if (B.alaRota) return;
+  if (B.alaRota || PV.alaFuerte) return; // el Trike amarillo tiene el ala indestructible
   B.alaRota = 1;
   B.vy = Math.min(B.vy, 0);
   dmg += AJUSTES.trike.danioAla * PV.dm;
@@ -90,7 +90,7 @@ function upd(dt) {
         B.hint = 0;
       }
     } else {
-      let ty = G ? 7 : Br ? -9 : -1.2;
+      let ty = G ? PV.sube || 7 : Br ? -9 : -1.2; // PV.sube: qué tan rápido sube (hélice mejorada)
       if (B.v < 11) ty -= (11 - B.v) * 0.8;
       if (B.alaRota) ty = Br ? -6 : -AJUSTES.trike.bajadaAlaRota; // ala dañada: no sube, baja despacio
       B.vy += (ty - B.vy) * Math.min(1, dt * 1.3);
@@ -256,7 +256,7 @@ function upd(dt) {
       ahora = performance.now();
     ala.rotation.z = Math.sin(ahora / 700) * 0.04 - B.st * 0.12 + (B.alaRota ? 0.34 + Math.sin(ahora / 85) * 0.06 : 0);
     ala.rotation.x = B.alaRota ? Math.sin(ahora / 120) * 0.08 : 0; // aletea, está suelta
-    cur.userData.pr.rotation.z += dt * 70;
+    cur.userData.pr.rotation.z += dt * 70 * (PV.helice || 1);
   }
   if (cur.userData.fan) cur.userData.fan.rotation.z += dt * 45;
   tm.emissiveIntensity = (Br || HB) && B.v > 0.3 ? 2.5 : 0.3;

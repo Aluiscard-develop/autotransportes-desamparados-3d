@@ -8,12 +8,10 @@
 //   ALA      · se ladea al doblar y se tuerce si se daña (g.userData.wing)
 // Colores: cambiá AZUL, AZUL_OSCURO, AMARILLO, BLANCO… aquí abajo.
 // =====================================================================
+// armarTrike(g, w, colores) también lo usa el Trike amarillo (js/vehiculos-nuevos.js): window.ARMAR_TRIKE
 (function () {
-  const AZUL = 0x1f5fd6,
-    AZUL_OSCURO = 0x173f9a,
-    AMARILLO = 0xffc61a,
-    BLANCO = 0xf2f5f8,
-    LLANTA = 0x1d1d1d,
+  const AZULES = { cuerpo: 0x1f5fd6, oscuro: 0x173f9a, acento: 0xffc61a, centro: 0xf2f5f8, palas: 2 };
+  const LLANTA = 0x1d1d1d,
     METAL = 0x9aa3ad,
     NEGRO = 0x222222,
     CROMO = { metalness: 0.8, roughness: 0.3 };
@@ -30,7 +28,8 @@
     return m;
   }
 
-  mkV(32, (g, w) => {
+  function armarTrike(g, w, colores) {
+    const { cuerpo: AZUL, oscuro: AZUL_OSCURO, acento: AMARILLO, centro: BLANCO, palas } = colores;
     // ===================== CUERPO =====================
     // el frente del trike es -z (hacia adelante) y la hélice queda atrás (+z)
     const c = new T.Group();
@@ -83,7 +82,12 @@
 
     // ===================== HÉLICE =====================
     const pr = new T.Group();
-    pr.add(mm(0.16, 1.9, 0.05, 0xc5ccd3, 0, 0, 0, CROMO), mm(0.18, 0.18, 0.14, NEGRO, 0, 0, 0.05));
+    for (let i = 0; i < palas; i++) {
+      const pala = mm(0.16, 1.9, 0.05, 0xc5ccd3, 0, 0, 0, CROMO);
+      pala.rotation.z = (i * Math.PI) / palas;
+      pr.add(pala);
+    }
+    pr.add(mm(0.18, 0.18, 0.14, NEGRO, 0, 0, 0.05));
     pr.position.set(0, 1.35, 1.55);
     g.add(pr);
     g.userData.pr = pr;
@@ -143,7 +147,9 @@
     wg.position.set(0, 4.3, 0.1);
     g.add(wg);
     g.userData.wing = wg;
-  });
+  }
+  window.ARMAR_TRIKE = armarTrike;
+  mkV(32, (g, w) => armarTrike(g, w, AZULES));
 
   // ===================== MANEJO, NOMBRE Y GARAJE =====================
   // el mismo manejo que el Ultraligero (trike) de siempre: vehículo 9 → PVS[9 - 3]

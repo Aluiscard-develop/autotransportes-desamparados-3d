@@ -46,6 +46,9 @@ En celulares y tablets aparecen botones en la pantalla.
 ## Qué tiene
 
 - **🆕 Lo más nuevo:**
+  - **💥 Tanque rápido destructor:** rápido (más de 100 km/h), pesado (aplasta los carros y casi no se daña) y con **cañón**: tecla **F** (o el botón 💥 en el celular) dispara hacia adelante y manda a volar los carros.
+  - **🟡 Trike amarillo (maestría del trike):** más velocidad en el piso y volando, **ala indestructible** (no se daña al pegarle a un carro) y **hélice mejorada** de 3 palas que gira más rápido y lo hace subir más rápido.
+  - **⛈🌪 Tormenta de la vida real:** pasa sola de vez en cuando **en cualquier zona** (y con el código `REAL` en la computadora de mi casa). Cielo gris oscuro, **aguacero**, **viento** que te empuja de lado, **rayos** que caen cerca de la carretera, **tornados grises** que levantan carros y escombros, **árboles que se caen atravesados** en la carretera y carros patinando por todos lados. Dura 90 segundos; si la aguantás: +₡25 000.
   - **🏠 Condominio con mi casa (zona 50) y la COMPUTADORA:** la carretera pasa por el Condominio Villa Tormenta. A la derecha, a la mitad de la zona, está **mi casa** (dos pisos, blanca, techo rojo, cochera, balcón y la ventana de la computadora brillando). Si te parás frente a la casa aparece **💻 Usar la computadora** (o la tecla E): escribís un **código de tormenta** (o tocás uno de la lista) y la **Máquina Generadora de Tormentas** del patio **sale disparada al cielo**. Desde allá arriba, con un rayo de luz, empieza la tormenta. Códigos: `ROJA`, `NARANJA`, `MORADA`, `ULTRA`, `FETTUCCINE`, `COMIDA`, `AVALANCHA`, `PAPAS`, `TOTOPOS`, `JUGO`, `RABANOS`, `PANQUEQUES`, `HUEVOS`, `MAZORCAS`, `DONAS` y `CALMA` (apaga todo).
   - **🔴 Tormenta Roja:** el cielo se pone rojo, caen **rábanos gigantes** y **huevos duros** que rebotan, y aparece un **🍟🌪 tornado hecho de papas fritas que lanza hamburguesas** (a veces directo hacia vos).
   - **🟠 Tormenta Naranja:** cielo anaranjado, **lluvia de jugo de naranja**, **panqueques gigantes** con miel, **huevos fritos** resbalosos, **mazorcas que ruedan** y **totopos gigantes que cruzan la carretera volando como frisbis**.
@@ -149,6 +152,8 @@ En todos los niveles, las piezas de los árboles, casas y postes se juntan al ca
 | [js/tormenta-fettuccine.js](js/tormenta-fettuccine.js) | La Tormenta de Fettuccine: la lluvia de fideos, los platos, nidos y tiras gigantes y los charcos de salsa Alfredo |
 | [js/comida-nueva.js](js/comida-nueva.js) | Las comidas nuevas (rábanos, panqueques, huevos duros y fritos, mazorcas) y la comida que cae encima de los edificios |
 | [js/tormentas-colores.js](js/tormentas-colores.js) | El Generador de Tormentas: los códigos de la computadora, la máquina, la Tormenta Roja (tornado de papas), la Naranja (jugo y totopos), las avalanchas de comida y la Ultra Pro Max |
+| [js/tormenta-real.js](js/tormenta-real.js) | La tormenta de la vida real: lluvia, viento, rayos, tornados y árboles caídos (los números en `AJUSTES.tormentaReal`) |
+| [js/vehiculos-nuevos.js](js/vehiculos-nuevos.js) | El Tanque rápido destructor (con cañón) y el Trike amarillo (maestría del trike) |
 | [js/condominio.js](js/condominio.js) | La zona 50: el condominio, mi casa, la máquina en su plataforma y la pantalla de la computadora |
 | [js/mundo7.js](js/mundo7.js) | Las zonas 51 a 54: Volcán, Playa del Caribe, Mundo de dulces y Ciudad del futuro |
 | [js/tiendas.js](js/tiendas.js) | Las tiendas de celulares CeluTuanis: en qué zonas están (`TIENDAS`), cómo se ven y la plata que dan |

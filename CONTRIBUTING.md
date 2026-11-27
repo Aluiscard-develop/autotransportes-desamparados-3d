@@ -223,6 +223,17 @@ Fettuccine sola (`APOCALIPSIS.fase == "fettuccine"`, `APOCALIPSIS.turno` cuenta 
 - Para probar desde la consola: `GENERADOR.usar("ULTRA")`, `GENERADOR.avalancha()`,
   `COMPUTADORA.abrir()` o `TORMENTA_COMIDA.soltar(COMIDA_NUEVA.mazorca)`.
 
+## Tormenta de la vida real (`js/tormenta-real.js`)
+
+- Los números están en `AJUSTES.tormentaReal`: `sola: false` hace que solo pase con la computadora (código
+  `REAL`); `cadaCuanto` dice cada cuántos segundos de juego viene sola. Para probar: `TORMENTA_REAL.empezar()`.
+
+## Vehículos nuevos (`js/vehiculos-nuevos.js`)
+
+- El manejo de cada uno está en `MANEJO` (copian al Tanque MCR y al trike y cambian algunos números).
+  Lo especial del trike amarillo: `fs` (velocidad volando), `sube`, `helice` y `alaFuerte` (ala que no se daña).
+- El Trike azul y el amarillo usan el mismo dibujo (`ARMAR_TRIKE` en `js/trike-azul.js`) con otros colores.
+
 ## Mundos nuevos (`js/mundo7.js`)
 
 - Cada zona empieza con `nuevaZona(número, nombre, clima)`: el clima trae el color del suelo, la neblina y

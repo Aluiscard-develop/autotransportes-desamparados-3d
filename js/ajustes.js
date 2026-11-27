@@ -103,6 +103,22 @@ const AJUSTES = {
     avalanchaComidas: 10, // cuántas comidas trae cada avalancha
   },
 
+  // ----- TORMENTA DE LA VIDA REAL (js/tormenta-real.js) · pasa sola en cualquier zona y con el código REAL -----
+  tormentaReal: {
+    sola: true, // false = solo con la computadora de mi casa
+    cadaCuanto: [240, 420], // segundos de juego entre una tormenta y la siguiente (mínimo, máximo)
+    duracion: 90, // segundos que dura
+    premio: 25000, // colones por sobrevivirla
+    tornados: 2, // cuántos tornados a la vez (máximo 2; en gráficos Bajo, menos)
+    viento: 2.5, // qué tan fuerte te empuja el viento de lado (metros por segundo)
+    caos: 1.5, // cuántos carros por segundo patinan con el viento y el agua
+    rayoCada: [3, 7], // segundos entre rayos (mínimo, máximo)
+    arbolCada: [8, 14], // segundos entre árboles que se caen en la carretera
+    danioRayo: 12,
+    danioTornado: 14,
+    danioArbol: 10,
+  },
+
   // ----- CARRETERA PARTIDA (js/carretera-partida.js) · pasa durante la Tormenta Morada -----
   // Adelante de vos la carretera se raja por la línea del centro y una mitad se hunde.
   carreteraPartida: {
