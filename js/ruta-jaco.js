@@ -30,9 +30,122 @@
     dest: "PLAYA JACÓ",
     fr: "SAN JOSÉ - JACÓ",
   });
-  BUS_EXTRA[VN.length] = SK.length - 1;
+  const N_JACO = VN.length;
+  BUS_EXTRA[N_JACO] = SK.length - 1;
   PVS.push(PVS[0]);
   VN.push("Bus a Playa Jacó");
+  // ----- carrocería de bus de turismo (se pone encima del bus normal solo con este vehículo) -----
+  // más alto, ventanas negras grandes, trompa redondeada, espejos tipo "orejas" y llamas amarillas y
+  // naranjas en los lados y atrás (dibujo propio, sin el nombre de ninguna empresa)
+  {
+    const kit = new T.Group(),
+      PLATA = 0x9aa0a7,
+      NEGRO_V = 0x12161c;
+    const pz = (w, h, d, c, x, y, z, o = {}) => {
+      const m = new T.Mesh(
+        new T.BoxGeometry(w, h, d),
+        new T.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.35, metalness: 0.55 }, o)),
+      );
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      kit.add(m);
+      return m;
+    };
+    pz(2.66, 1.55, 11.6, PLATA, 0, 1.0, 0.05); // falda plateada (tapa las franjas del bus normal)
+    pz(2.68, 1.35, 10.6, NEGRO_V, 0, 2.45, 0.45, { roughness: 0.08, metalness: 0.3 }); // ventanas negras
+    pz(2.6, 0.5, 11.4, PLATA, 0, 3.35, 0.1); // techo alto
+    pz(2.3, 0.18, 9, 0xc3c8ce, 0, 3.66, 0.4); // tapa del techo
+    pz(2.66, 1.2, 0.5, NEGRO_V, 0, 2.55, -5.55, { roughness: 0.05 }).rotation.x = -0.28; // parabrisas inclinado
+    pz(2.62, 0.6, 0.6, PLATA, 0, 3.25, -5.45).rotation.x = -0.4; // visera redondeada
+    pz(2.6, 0.35, 0.5, 0xd0d4d9, 0, 0.5, -5.85); // bómper
+    [-1, 1].forEach((s) => {
+      // espejos tipo "orejas"
+      const brazo = pz(0.12, 0.12, 0.9, 0x222222, s * 1.55, 2.7, -5.8);
+      brazo.rotation.y = s * 0.5;
+      pz(0.12, 0.9, 0.35, 0x222222, s * 1.85, 2.4, -6.1);
+      pz(0.5, 0.22, 0.06, 0xfff3c0, s * 0.95, 0.9, -5.86, { emissive: 0xfff3c0, emissiveIntensity: 0.6 }); // focos
+      pz(0.06, 0.24, 11.4, 0xd32f2f, s * 1.34, 0.4, 0.05); // franja roja y blanca de abajo
+    });
+    // llamas dibujadas en un lienzo
+    const llamas = (w, h, voltear) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const x = c.getContext("2d");
+      const capa = (color, escala, desfase) => {
+        x.fillStyle = color;
+        x.beginPath();
+        x.moveTo(0, h);
+        const n = 7;
+        for (let i = 0; i <= n; i++) {
+          const px = (i / n) * w,
+            alto = h * (0.25 + 0.65 * escala * (0.55 + 0.45 * Math.sin(i * 2.3 + desfase)));
+          x.quadraticCurveTo(px - w / n / 2, h - alto * 0.4, px, h - alto);
+          x.quadraticCurveTo(px + w / n / 3, h - alto * 0.5, px + w / n / 2, h * 0.8);
+        }
+        x.lineTo(w, h);
+        x.closePath();
+        x.fill();
+      };
+      capa("#e65100", 1, 0.3);
+      capa("#ff9800", 0.8, 1.1);
+      capa("#ffd600", 0.55, 2.0);
+      const t = new T.CanvasTexture(c);
+      if (voltear) {
+        t.wrapS = T.RepeatWrapping;
+        t.repeat.x = -1;
+      }
+      return t;
+    };
+    const lado = (s) => {
+      const m = new T.Mesh(
+        new T.PlaneGeometry(11, 1.55),
+        new T.MeshStandardMaterial({
+          map: llamas(1024, 160, s < 0),
+          transparent: true,
+          roughness: 0.4,
+          metalness: 0.2,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+        }),
+      );
+      m.position.set(s * 1.345, 1.05, 0.2);
+      m.rotation.y = s * (Math.PI / 2);
+      kit.add(m);
+    };
+    lado(1);
+    lado(-1);
+    const atras = new T.Mesh(
+      new T.PlaneGeometry(2.6, 1.2),
+      new T.MeshStandardMaterial({
+        map: llamas(256, 120, false),
+        transparent: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+    );
+    atras.position.set(0, 1.0, 5.87);
+    kit.add(atras);
+    // rótulo de destino atrás y adelante
+    const rot = (z, ry) => {
+      const m = new T.Mesh(
+        new T.PlaneGeometry(2.2, 0.45),
+        new T.MeshBasicMaterial({ map: S("PLAYA JACÓ", 512, 96, "#111", "#ffb020", 44) }),
+      );
+      m.position.set(0, 3.05, z);
+      m.rotation.y = ry;
+      kit.add(m);
+    };
+    rot(-5.86, Math.PI);
+    rot(5.87, 0);
+    kit.visible = false;
+    body.add(kit);
+    const setAntes = setVeh;
+    setVeh = function (i) {
+      setAntes(i);
+      kit.visible = i == N_JACO;
+    };
+  }
   VI.push("🚌");
   TUN.push({});
 
@@ -53,7 +166,17 @@
     68: "🌊 Costanera · Herradura",
     69: "🏖 Playa Jacó",
   };
-  const SUELO = { 61: 0x555555, 62: 0x4a7a3a, 63: 0x4a7a3a, 64: 0x477536, 65: 0x557a35, 66: 0x6b7536, 67: 0x5f6838, 68: 0x4a7a3a, 69: 0xa88d58 };
+  const SUELO = {
+    61: 0x555555,
+    62: 0x4a7a3a,
+    63: 0x4a7a3a,
+    64: 0x477536,
+    65: 0x557a35,
+    66: 0x6b7536,
+    67: 0x5f6838,
+    68: 0x4a7a3a,
+    69: 0xa88d58,
+  };
   const G = new T.Group();
   W(G);
   const plano = (w, d, c, x, z, y = 0.03, o = {}) => {
