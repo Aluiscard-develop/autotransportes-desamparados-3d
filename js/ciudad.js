@@ -371,6 +371,7 @@
     "0,0",
     "0,1",
     "1,0",
+    "1,1",
     "2,0",
     "3,1",
     "2,2",
@@ -592,9 +593,10 @@
     policia: { n: "Patrulla", max: 36, acc: 18, giro: 1.8, r: 2.2, vc: 4 },
   };
   const VEH = [];
-  const ponerVeh = (tipo, x, z, h, color) => {
-    const g =
-      tipo == "carro" || tipo == "deportivo"
+  const ponerVeh = (tipo, x, z, h, color, gExt) => {
+    const g = gExt
+      ? gExt
+      : tipo == "carro" || tipo == "deportivo"
         ? MODELOS.carro(color)
         : tipo == "bus"
           ? MODELOS.bus(color)
@@ -1064,7 +1066,7 @@
     });
     // edificios nuevos en los lotes vacíos (4 por nivel)
     LOTES.forEach((l) => {
-      if (l.usado || l.k >= (n - 1) * 4) return;
+      if (l.usado || l.obra || l.k >= (n - 1) * 4) return;
       l.usado = true;
       edificio(l.x, l.z, R(16, 22), R(16, 22), 3 + Math.min(8, n * 2), COL_ED[l.k % COL_ED.length]);
     });
@@ -1259,14 +1261,17 @@
   const empezarRB = () => {
     if (!P.dentro || !P.dentro.t.crawler)
       return aviso("🪨 El concurso es con el CRAWLER VERDE: está parqueado aquí al lado");
-    Object.assign(RB, { on: true, t: 60, puntos: 0, aire: 0, alto: 0, vueltas: 0 });
+    menuRB();
+  };
+  const iniciarRB = (modo) => {
+    cerrarPanel();
+    if (!P.dentro || !P.dentro.t.crawler) return;
+    Object.assign(RB, { on: true, t: 60, puntos: 0, aire: 0, alto: 0, vueltas: 0, modo });
+    ESTADIO.grito = 1.5;
     P.dentro.x = ARENA.x - 40;
     P.dentro.z = ARENA.z;
     P.dentro.h = -Math.PI / 2;
-    aviso(
-      "🪨🟢 ¡CONCURSO ROCK BOUNCER FREESTYLE! 60 segundos: subí las piedras, volá alto y da volteretas (T)",
-      4000,
-    );
+    aviso(`🏟🪨 ¡${RB_MODOS[modo][0]}! ${RB_MODOS[modo][1]} (T = voltereta) · ¡el estadio está lleno!`, 4000);
   };
 
   // ===================== SUBIRSE Y BAJARSE =====================
@@ -1285,6 +1290,554 @@
     P.y = 0;
     v.v = 0;
     if (!callado) aviso("🚶 Te bajaste", 1200);
+  };
+
+  // =====================================================================
+  // FUSIÓN CON EL JUEGO DE LA CARRETERA: todo el juego de la carretera dentro de la ciudad
+  //   🔧 TALLER     · cualquier vehículo del juego de la carretera (el modelo de verdad) con tu tuning
+  //   🏟 ESTADIO    · tribunas con público, torres de luz, pizarra y eventos del Rock Bouncer
+  //   🚌 BUSES      · buses de rutas manejados por choferes, con paradas y pasajeros
+  //   🏗 OBRAS      · construcciones con grúas: los edificios se van levantando solos
+  // =====================================================================
+
+  // ---------- 🔧 TALLER Y AGENCIA (cuadra 1,1) ----------
+  const TALLER = { veh: null, ultimo: 0 };
+  {
+    const x = CUADRA(1),
+      z = CUADRA(1);
+    const e = edificio(x, z - 12, 30, 18, 1, 0x37474f, "🔧 TALLER · TUNING · AGENCIA");
+    e.noQuemar = true;
+    caja(CS, 10, 4, 0.2, 0x111111, x - 6, 2.2, z - 2.9); // portón del taller (abierto)
+    caja(CS, 34, 0.08, 22, 0x9e9e9e, x, 0.29, z + 10); // patio de la agencia
+    L.taller = {
+      x: x + 8,
+      z: z - 1,
+      txt: "E: entrar al TALLER (cualquier vehículo de la carretera + tuning)",
+    };
+    marcador(L.taller.x, L.taller.z, 0xff9800);
+    TALLER.sale = { x: x - 6, z: z + 12 };
+    // en la vitrina de la agencia, algunos vehículos de la carretera de verdad
+    [35, 36, 33].forEach((i, k) => {
+      if (!VM[i]) return;
+      const g = VM[i].g.clone();
+      g.visible = true;
+      g.position.set(x + 4 + k * 7, 0.6, z + 14);
+      g.rotation.y = 0.5;
+      cilindro(CS, 3, 0.3, 0xeceff1, x + 4 + k * 7, 0.42, z + 14);
+      CS.add(g);
+      TALLER["vitrina" + k] = g;
+    });
+  }
+  // arma un vehículo de la ciudad con el modelo de verdad del juego de la carretera
+  const modeloCarretera = (i) => {
+    let g;
+    if (esBus(i)) {
+      applySkin(i < 4 ? i : BUS_EXTRA[i]);
+      g = new T.Group();
+      g.add(body.clone());
+      wheels.forEach((w) => g.add(w.clone()));
+      g.traverse((o) => {
+        o.visible = true;
+        if (o.isMesh && o.material)
+          o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone();
+      });
+      const act = +$("bs").value;
+      if (esBus(act)) applySkin(act < 4 ? act : BUS_EXTRA[act]); // el bus de la carretera queda como estaba
+    } else {
+      g = VM[i].g.clone();
+      g.visible = true;
+    }
+    return g;
+  };
+  const sacarVehiculo = (i) => {
+    cerrarPanel();
+    if (TALLER.veh) {
+      if (P.dentro == TALLER.veh) bajarse(true);
+      CS.remove(TALLER.veh.g);
+      VEH.splice(VEH.indexOf(TALLER.veh), 1);
+      TALLER.veh = null;
+    }
+    const k = esBus(i) ? 0 : i - 3,
+      p = tuned(PVS[k], k),
+      g = modeloCarretera(i),
+      caja3 = new T.Box3().setFromObject(g),
+      largo = Math.max(caja3.max.z - caja3.min.z, caja3.max.x - caja3.min.x),
+      lim = (v, a, b) => Math.max(a, Math.min(b, v)),
+      niveles = Object.values(TUN[k] || {}).reduce((s, l) => s + l, 0),
+      clave = "carretera" + i;
+    TIPOS[clave] = {
+      n: VN[i],
+      max: lim(p.max * 0.9, 14, 60),
+      acc: lim(p.acc * 1.3, 6, 32),
+      giro: lim((p.turn || 1) * 1.4, 0.9, 2.6),
+      r: lim(largo * 0.45, 1, 6),
+      vc: i,
+    };
+    const v = ponerVeh(clave, TALLER.sale.x, TALLER.sale.z, Math.PI, 0, g);
+    v.nombre = `${VI[i]} ${VN[i]}${niveles ? " · 🔧" + niveles : ""}`;
+    v.vc = i;
+    TALLER.veh = v;
+    TALLER.ultimo = i;
+    P.x = v.x;
+    P.z = v.z;
+    subirse(v);
+    aviso(`🔧 ¡Sacaste del taller: ${VN[i]}!${niveles ? " Con tus mejoras de tuning" : ""}`, 2600);
+  };
+  const menuTaller = () => {
+    mostrarPanel(`<b>🔧 TALLER · TUNING · AGENCIA</b>
+      <div>Todos los vehículos del juego de la carretera, con las mejoras que les pusiste en el tuning.</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px">${VN.map(
+        (n, i) =>
+          `<button data-a="tv:${i}" style="flex:1 1 120px;padding:6px;border:0;border-radius:8px;background:${i == TALLER.ultimo ? "#ef6c00" : "#2f80ed"};color:#fff;font:600 13px Rubik,system-ui">${VI[i]} ${n}</button>`,
+      ).join("")}</div>
+      <button data-a="tuning">🔧 Tuning: mejorar piezas (motor, llantas, nitro…)</button>
+      <button data-a="seguir">Salir del taller</button>`);
+  };
+  const abrirTuning = () => {
+    cerrarPanel();
+    $("bs").value = String(TALLER.ultimo);
+    openGarage();
+  };
+
+  // ---------- 🏟 ESTADIO DE LA CIUDAD (alrededor de la arena del Rock Bouncer) ----------
+  const ESTADIO = { grito: 0, publico: [], pizarra: null, ctx: null, tex: null, pT: 0 };
+  {
+    const X = ARENA.x,
+      Z = ARENA.z,
+      LARGO = 104;
+    const cuerpos = [],
+      cabezas = [];
+    [-1, 1].forEach((s) => {
+      for (let k = 0; k < 5; k++) {
+        const alto = 0.9 * (k + 1),
+          zz = Z + s * (62 + k * 2);
+        caja(CS, LARGO, alto, 2, k % 2 ? 0x9e9e9e : 0xbdbdbd, X, alto / 2, zz);
+        for (let x = -LARGO / 2 + 1; x < LARGO / 2; x += 1.1)
+          if (Math.random() < 0.82) cuerpos.push([X + x + R(-0.15, 0.15), alto, zz, s]);
+      }
+      tapa(X, Z + s * 66, LARGO, 10, 4.5);
+      // techo de la tribuna
+      caja(CS, LARGO + 2, 0.35, 12, 0xeceff1, X, 9.2, Z + s * 67);
+      for (let x = -50; x <= 50; x += 20) caja(CS, 0.4, 9, 0.4, 0x78909c, X + x, 4.6, Z + s * 72.5);
+    });
+    // el público: dos InstancedMesh (cuerpos de colores y cabezas) para que no pese
+    const n = cuerpos.length,
+      mCuerpo = new T.InstancedMesh(
+        compartir(new T.BoxGeometry(0.6, 0.9, 0.45)),
+        new T.MeshStandardMaterial({ roughness: 0.8 }),
+        n,
+      ),
+      mCabeza = new T.InstancedMesh(
+        compartir(new T.BoxGeometry(0.38, 0.38, 0.38)),
+        new T.MeshStandardMaterial({ roughness: 0.8 }),
+        n,
+      ),
+      COLS = [0x1e88e5, 0xe53935, 0x43a047, 0xfdd835, 0x8e24aa, 0xffffff, 0xff7043, 0x76ff03],
+      PIEL = [0xffdbac, 0xf1c27d, 0xc68642, 0x8d5524],
+      c = new T.Color();
+    cuerpos.forEach((q, k) => {
+      mCuerpo.setColorAt(k, c.setHex(COLS[k % COLS.length]));
+      mCabeza.setColorAt(k, c.setHex(PIEL[(k * 7) % 4]));
+      ESTADIO.publico.push({ x: q[0], y: q[1], z: q[2], f: R(0, 6.28) });
+    });
+    CS.add(mCuerpo, mCabeza);
+    Object.assign(ESTADIO, { mCuerpo, mCabeza, m4: new T.Matrix4() });
+    // torres de luz en las cuatro esquinas
+    [-1, 1].forEach((sx) =>
+      [-1, 1].forEach((sz) => {
+        caja(CS, 0.8, 24, 0.8, 0x607d8b, X + sx * 54, 12, Z + sz * 74);
+        caja(CS, 5, 2.4, 0.6, 0xffffff, X + sx * 54, 24, Z + sz * 73.6, {
+          emissive: 0xfff8e1,
+          emissiveIntensity: 1.2,
+        });
+      }),
+    );
+    cartel(
+      CS,
+      "🏟 ESTADIO DE LA CIUDAD · ROCK BOUNCER",
+      40,
+      3.2,
+      "#1a237e",
+      "#ffffff",
+      X,
+      11.6,
+      Z + 73.3,
+      Math.PI,
+      true,
+    );
+    cartel(
+      CS,
+      "🏟 ESTADIO DE LA CIUDAD · ROCK BOUNCER",
+      40,
+      3.2,
+      "#1a237e",
+      "#ffffff",
+      X,
+      11.6,
+      Z - 73.3,
+      0,
+      true,
+    );
+    // pizarra electrónica
+    const cv = document.createElement("canvas");
+    cv.width = 512;
+    cv.height = 192;
+    ESTADIO.ctx = cv.getContext("2d");
+    ESTADIO.tex = new T.CanvasTexture(cv);
+    const piz = new T.Mesh(new T.PlaneGeometry(16, 6), new T.MeshBasicMaterial({ map: ESTADIO.tex }));
+    piz.position.set(X, 15.5, Z + 72.6);
+    piz.rotation.y = Math.PI;
+    CS.add(piz);
+    caja(CS, 16.6, 6.6, 0.4, 0x212121, X, 15.5, Z + 72.9);
+    caja(CS, 0.5, 12, 0.5, 0x424242, X, 6, Z + 72.9);
+    ESTADIO.pizarra = piz;
+  }
+  const pintarPizarra = (l1, l2, color = "#ffd54f") => {
+    const x = ESTADIO.ctx;
+    x.fillStyle = "#050505";
+    x.fillRect(0, 0, 512, 192);
+    x.fillStyle = color;
+    x.font = "bold 46px monospace";
+    x.textAlign = "center";
+    x.fillText(l1, 256, 78);
+    x.fillStyle = "#ffffff";
+    x.font = "bold 34px monospace";
+    x.fillText(l2, 256, 140);
+    ESTADIO.tex.needsUpdate = true;
+  };
+  pintarPizarra("ROCK BOUNCER", "¡HOY HAY EVENTO!");
+  const tickEstadio = (dt) => {
+    const lejos = Math.hypot(P.x - ARENA.x, P.z - ARENA.z) > 260;
+    ESTADIO.grito = Math.max(RB.on ? 0.35 : 0.08, ESTADIO.grito - dt * 0.8);
+    if (lejos) return;
+    const { mCuerpo, mCabeza, m4 } = ESTADIO;
+    ESTADIO.publico.forEach((q, k) => {
+      const brinco = ESTADIO.grito * Math.abs(Math.sin(reloj * 7 + q.f)) * 0.9;
+      m4.makeTranslation(q.x, q.y + 0.45 + brinco, q.z);
+      mCuerpo.setMatrixAt(k, m4);
+      m4.makeTranslation(q.x, q.y + 1.1 + brinco, q.z);
+      mCabeza.setMatrixAt(k, m4);
+    });
+    mCuerpo.instanceMatrix.needsUpdate = mCabeza.instanceMatrix.needsUpdate = true;
+    if (RB.on && (ESTADIO.pT -= dt) <= 0) {
+      ESTADIO.pT = 0.3;
+      pintarPizarra(`⭐ ${puntosRB()} PTS`, `${RB_MODOS[RB.modo][0]} · ${Math.max(0, Math.ceil(RB.t))} s`);
+    }
+  };
+  // los eventos del Rock Bouncer: cada uno se gana distinto; compiten 3 rivales
+  const RB_MODOS = {
+    libre: ["FREESTYLE", "60 s: subí piedras, volá y da volteretas", [500, 1500]],
+    alto: ["SALTO MÁS ALTO", "60 s: lo que cuenta es el salto más alto", [700, 1300]],
+    vueltas: ["VOLTERETAS", "60 s: cada voltereta en el aire vale 250", [500, 1750]],
+  };
+  const RIVALES = ["Toro Verde", "La Cabra Loca", "Rocky Tico"];
+  const puntosRB = () =>
+    Math.round(RB.modo == "alto" ? RB.alto * 120 : RB.modo == "vueltas" ? RB.vueltas * 250 : RB.puntos);
+  const menuRB = () =>
+    mostrarPanel(`<b>🏟 EVENTOS DEL ROCK BOUNCER</b>
+      <div>Elegí el evento. Compiten 3 rivales y el estadio está lleno.</div>
+      ${Object.entries(RB_MODOS)
+        .map(([k, m]) => `<button data-a="rb:${k}">🪨 ${m[0]} · <small>${m[1]}</small></button>`)
+        .join("")}
+      <button data-a="seguir">Ahora no</button>`);
+  const terminarRB = () => {
+    const yo = puntosRB(),
+      [a, b] = RB_MODOS[RB.modo][2],
+      tabla = RIVALES.map((n) => [n, Math.round(R(a, b))])
+        .concat([["🟢 VOS", yo]])
+        .sort((p, q) => q[1] - p[1]),
+      lugar = tabla.findIndex((q) => q[0] == "🟢 VOS") + 1,
+      premio = [80000, 40000, 20000, 8000][lugar - 1];
+    ganar(premio);
+    ESTADIO.grito = lugar == 1 ? 3 : 1.2;
+    pintarPizarra(
+      lugar == 1 ? "🏆 ¡CAMPEÓN!" : `LUGAR #${lugar}`,
+      `${yo} puntos`,
+      lugar == 1 ? "#76ff03" : "#ffd54f",
+    );
+    mostrarPanel(`<b>🏟 ${RB_MODOS[RB.modo][0]} · RESULTADOS</b>
+      ${tabla.map((q, k) => `<div style="padding:4px 8px;border-radius:8px;background:${q[0] == "🟢 VOS" ? "#2e7d32" : "#ffffff14"}">${["🥇", "🥈", "🥉", "4️⃣"][k]} ${q[0]} · <b>${q[1]}</b></div>`).join("")}
+      <div>${lugar == 1 ? "🏆 ¡GANASTE EL EVENTO!" : "¡Buen intento! Probá otra vez"} · +₡${premio.toLocaleString("es-CR")}</div>
+      <button data-a="seguir">Seguir</button>`);
+  };
+
+  // ---------- 🚌 BUSES DE RUTA CON CHOFER ----------
+  MODELOS.busRuta = (c, c2, letrero) => {
+    const g = new T.Group();
+    caja(g, 2.6, 1.6, 11, c, 0, 1.2, 0);
+    caja(g, 2.62, 0.35, 11.02, c2, 0, 1.15, 0);
+    caja(g, 2.6, 0.3, 11, c, 0, 3.4, 0);
+    caja(g, 2.5, 1.25, 10.9, 0x90caf9, 0, 2.62, 0, { transparent: true, opacity: 0.3, depthWrite: false });
+    [-1, 1].forEach((sx) => [-5.45, 5.45].forEach((zz) => caja(g, 0.16, 1.3, 0.16, c, sx * 1.22, 2.62, zz)));
+    caja(g, 1.6, 0.35, 0.06, 0xfff3c0, 0, 1.0, -5.53, { emissive: 0xffe08a, emissiveIntensity: 0.8 });
+    cartel(g, letrero, 2.4, 0.42, "#111111", "#ffb020", 0, 3.05, -5.54, Math.PI);
+    [-1, 1].forEach((x) => [-3.6, 3.4].forEach((z) => rueda(g, 0.55, x * 1.25, 0.55, z)));
+    // el chofer y algunos pasajeros
+    const chofer = persona(
+      0x90caf9,
+      pk_([0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac]),
+      0x212121,
+      0x1a237e,
+      "chofer",
+    );
+    chofer.position.set(-0.7, 0.35, -4.4);
+    g.add(chofer);
+    for (let k = 0; k < 4; k++) {
+      const p = persona(pk_(COL_TRAF), pk_([0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac]));
+      p.position.set(k % 2 ? 0.7 : -0.7, 0.35, -1.5 + k * 1.6);
+      p.visible = false;
+      g.add(p);
+    }
+    g.userData.chofer = chofer;
+    return g;
+  };
+  const BUSES = [],
+    PARADAS = new Map();
+  const parada = (x, z, ry) => {
+    const k = Math.round(x) + "," + Math.round(z);
+    if (PARADAS.has(k)) return PARADAS.get(k);
+    const g = new T.Group();
+    caja(g, 4, 0.15, 1.6, 0x1565c0, 0, 2.6, 0);
+    caja(g, 0.12, 2.5, 0.12, 0x90a4ae, -1.9, 1.3, 0.7);
+    caja(g, 0.12, 2.5, 0.12, 0x90a4ae, 1.9, 1.3, 0.7);
+    caja(g, 3.6, 1.4, 0.06, 0x90caf9, 0, 1.6, 0.75, { transparent: true, opacity: 0.4 });
+    caja(g, 3, 0.12, 0.5, 0x6d4c41, 0, 0.75, 0.45);
+    cartel(g, "🚏 PARADA", 1.6, 0.4, "#1565c0", "#ffffff", 0, 3.0, -0.8, Math.PI, true);
+    g.position.set(x, 0.25, z);
+    g.rotation.y = ry;
+    CS.add(g);
+    const gente = [];
+    for (let i = 0; i < 3; i++) {
+      const p = persona(pk_(COL_TRAF), pk_([0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac]));
+      p.position.set(-1.2 + i * 1.2, 0, -0.3);
+      p.rotation.y = Math.PI;
+      g.add(p);
+      gente.push(p);
+    }
+    const pa = { g, gente, x, z, vuelve: 0 };
+    PARADAS.set(k, pa);
+    return pa;
+  };
+  // ruta: un rectángulo de calles; el bus va por el carril de adentro y para a media cuadra
+  const cruzaEstadio = (x1, x2, z1, z2) => {
+    const ax0 = ARENA.x - 58,
+      ax1 = ARENA.x + 58,
+      az0 = ARENA.z - 76,
+      az1 = ARENA.z + 76,
+      h = (z) => z > az0 && z < az1 && x2 > ax0 && x1 < ax1,
+      v = (x) => x > ax0 && x < ax1 && z2 > az0 && z1 < az1;
+    return h(z1) || h(z2) || v(x1) || v(x2);
+  };
+  // todas las rutas posibles (rectángulos de 1 o 2 cuadras) que no pasan por el estadio
+  const RUTAS = [];
+  for (let i = 0; i < 6; i++)
+    for (let i2 = i + 1; i2 <= Math.min(6, i + 2); i2++)
+      for (let j = 0; j < 6; j++)
+        for (let j2 = j + 1; j2 <= Math.min(6, j + 2); j2++) {
+          const r = [CALLES[i] + 3.5, CALLES[i2] - 3.5, CALLES[j] + 3.5, CALLES[j2] - 3.5];
+          if (!cruzaEstadio(...r)) RUTAS.push(r);
+        }
+  const nuevoBus = (k, propio) => {
+    const [x1, x2, z1, z2] = RUTAS[(k * 37 + 5) % RUTAS.length];
+    const pts = [
+      [x1, z1],
+      [x2, z1],
+      [x2, z2],
+      [x1, z2],
+    ];
+    if (k % 3 == 1) pts.reverse();
+    const [nom, c1, c2] = propio
+        ? ["Autotransportes Desamparados", 0xffffff, 0x1565c0]
+        : EMPRESAS[k % EMPRESAS.length],
+      num = 100 + ((k * 37) % 800),
+      g = MODELOS.busRuta(c1, c2, `${num} · ${propio ? "DESAMPARADOS" : nom.split(" ").pop().toUpperCase()}`);
+    CS.add(g);
+    const b = { g, pts, seg: k % 4, d: R(0, 30), v: 0, espera: 0, nom, num, propio, paradas: [] };
+    // una parada a media cuadra en cada lado (en la acera de adentro)
+    for (let s = 0; s < 4; s++) {
+      const a = pts[s],
+        c = pts[(s + 1) % 4],
+        mx = (a[0] + c[0]) / 2,
+        mz = (a[1] + c[1]) / 2,
+        dx = Math.sign(c[0] - a[0]),
+        dz = Math.sign(c[1] - a[1]),
+        cx = (x1 + x2) / 2,
+        cz = (z1 + z2) / 2,
+        ox = dz ? Math.sign(cx - mx) * 6 : 0,
+        oz = dx ? Math.sign(cz - mz) * 6 : 0;
+      b.paradas.push(parada(mx + ox, mz + oz, Math.atan2(ox, oz)));
+    }
+    BUSES.push(b);
+  };
+  const actualizarBuses = () => {
+    const propios = Math.min(6, EMP.buses),
+      meta = Math.min(18, 6 + propios + (EMP.nivel - 1) * 2);
+    while (BUSES.length < meta) nuevoBus(BUSES.length, BUSES.filter((b) => b.propio).length < propios);
+  };
+  actualizarBuses();
+  const tickBuses = (dt) => {
+    for (const b of BUSES) {
+      const a = b.pts[b.seg],
+        c = b.pts[(b.seg + 1) % 4],
+        largo = Math.hypot(c[0] - a[0], c[1] - a[1]),
+        ux = (c[0] - a[0]) / largo,
+        uz = (c[1] - a[1]) / largo;
+      // frena si tenés algo adelante (vos o tu vehículo)
+      const px = P.x - b.g.position.x,
+        pz = P.z - b.g.position.z,
+        adelante = px * ux + pz * uz,
+        lado = Math.abs(px * uz - pz * ux),
+        bloqueado = adelante > 0 && adelante < 12 && lado < 2.6;
+      if (b.espera > 0) {
+        b.espera -= dt;
+        b.v = 0;
+        if (b.espera <= 0)
+          b.g.children.forEach(
+            (o) =>
+              o.userData && o.userData.pieI && o != b.g.userData.chofer && (o.visible = Math.random() < 0.8),
+          );
+      } else b.v += ((bloqueado ? 0 : 10) - b.v) * Math.min(1, dt * (bloqueado ? 4 : 0.8));
+      const antes = b.d;
+      b.d += b.v * dt;
+      // la parada a media cuadra
+      if (antes < largo / 2 && b.d >= largo / 2) {
+        b.espera = 4;
+        const pa = b.paradas[b.seg];
+        if (pa && pa.gente[0].visible) {
+          pa.gente.forEach((p) => (p.visible = false)); // se suben
+          pa.vuelve = R(20, 40);
+        }
+      }
+      if (b.d >= largo) {
+        b.d -= largo;
+        b.seg = (b.seg + 1) % 4;
+      }
+      const x = a[0] + ux * Math.min(b.d, largo),
+        z = a[1] + uz * Math.min(b.d, largo),
+        meta = Math.atan2(-ux, -uz);
+      let dh = meta - b.g.rotation.y;
+      dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      b.g.rotation.y += dh * Math.min(1, dt * 5);
+      b.g.position.set(x, 0.25, z);
+    }
+    PARADAS.forEach((pa) => {
+      if (pa.vuelve > 0 && (pa.vuelve -= dt) <= 0) pa.gente.forEach((p) => (p.visible = true)); // llega más gente
+    });
+  };
+
+  // ---------- 🏗 OBRAS CON GRÚAS ----------
+  const OBRAS = [];
+  const COL_OBRA = 0xbdbdbd;
+  const nuevaObra = () => {
+    const libres = LOTES.filter((l) => !l.usado && !l.obra);
+    if (!libres.length) return;
+    const l = libres[libres.length - 1 - (OBRAS.length % Math.max(1, libres.length))];
+    l.obra = true;
+    const w = 18,
+      d = 18,
+      g = new T.Group();
+    g.position.set(l.x, 0.25, l.z);
+    CS.add(g);
+    // cerca amarilla
+    [-1, 1].forEach((s) => {
+      caja(g, w + 4, 1.6, 0.2, 0xfdd835, 0, 0.8, s * (d / 2 + 2));
+      caja(g, 0.2, 1.6, d + 4, 0xfdd835, s * (w / 2 + 2), 0.8, 0);
+    });
+    cartel(g, "🏗 OBRA EN CONSTRUCCIÓN", 8, 1, "#f9a825", "#111111", 0, 2.4, d / 2 + 2.15, 0, true);
+    // la grúa torre
+    const alto = 40,
+      grua = new T.Group();
+    for (let k = 0; k < alto; k += 4) {
+      caja(grua, 1.4, 4, 0.15, 0xffb300, 0, k + 2, 0.7);
+      caja(grua, 1.4, 4, 0.15, 0xffb300, 0, k + 2, -0.7);
+      caja(grua, 0.15, 4, 1.4, 0xffb300, 0.7, k + 2, 0);
+      caja(grua, 0.15, 4, 1.4, 0xffb300, -0.7, k + 2, 0);
+    }
+    const brazo = new T.Group();
+    caja(brazo, 30, 1, 1, 0xffb300, 9, 0, 0); // pluma
+    caja(brazo, 10, 1, 1, 0xffb300, -6, 0, 0); // contrapluma
+    caja(brazo, 3, 2.4, 2, 0x616161, -9.5, -1.2, 0); // contrapeso
+    caja(brazo, 2, 2, 2, 0x455a64, 0, -1.4, 0); // cabina
+    const cable = caja(brazo, 0.08, 1, 0.08, 0x212121, 16, -6, 0),
+      carga = caja(brazo, 3, 1, 1.4, 0x8d6e63, 16, -12, 0);
+    brazo.position.y = alto + 0.5;
+    grua.add(brazo);
+    grua.position.set(w / 2 + 1, 0, -d / 2 - 1);
+    g.add(grua);
+    // trabajadores con casco
+    const obreros = [];
+    for (let k = 0; k < 3; k++) {
+      const p = persona(0xff6f00, pk_([0xf1c27d, 0xc68642, 0x8d5524]), 0x3e2723, 0x1565c0);
+      caja(p, 0.5, 0.18, 0.5, 0xfdd835, 0, 2.1, 0);
+      p.position.set(R(-6, 6), 0, d / 2 + 1);
+      g.add(p);
+      obreros.push({ p, f: R(0, 6) });
+    }
+    const pisos = new T.Group();
+    g.add(pisos);
+    OBRAS.push({
+      l,
+      g,
+      w,
+      d,
+      brazo,
+      cable,
+      carga,
+      pisos,
+      obreros,
+      n: 0,
+      meta: 5 + ((Math.random() * 6) | 0),
+      t: 0,
+      col: tapa(l.x, l.z, w, d, 0.5),
+      color: COL_ED[(l.k + 3) % COL_ED.length],
+    });
+  };
+  const subirPisoObra = (o) => {
+    const y = o.n * 3.4;
+    caja(o.pisos, o.w, 0.4, o.d, COL_OBRA, 0, y + 3.2, 0); // losa
+    [-1, 1].forEach((sx) =>
+      [-1, 1].forEach((sz) =>
+        caja(o.pisos, 0.6, 3.2, 0.6, 0x9e9e9e, sx * (o.w / 2 - 0.4), y + 1.6, sz * (o.d / 2 - 0.4)),
+      ),
+    );
+    o.n++;
+    o.col.alto = o.n * 3.4;
+  };
+  for (let k = 0; k < 3; k++) nuevaObra();
+  const tickObras = (dt) => {
+    for (const o of OBRAS.slice()) {
+      o.t += dt;
+      o.brazo.rotation.y = Math.sin(o.t * 0.25) * 1.4;
+      const sube = (Math.sin(o.t * 0.8) + 1) / 2;
+      o.carga.position.y = -6 - sube * 20 + o.n * 1.5;
+      o.cable.scale.y = Math.max(1, -o.carga.position.y);
+      o.cable.position.y = o.carga.position.y / 2;
+      o.obreros.forEach((q) => {
+        q.f += dt;
+        q.p.position.x = Math.sin(q.f * 0.4) * 7;
+        q.p.rotation.y = Math.cos(q.f * 0.4) > 0 ? -Math.PI / 2 : Math.PI / 2;
+        caminar(q.p, q.f * 6, 1);
+      });
+      // un piso nuevo cada 15 segundos
+      if (o.t > (o.n + 1) * 15 && o.n < o.meta) subirPisoObra(o);
+      if (o.n >= o.meta && o.t > (o.meta + 2) * 15) {
+        // ¡se terminó! queda un edificio de verdad y empieza otra obra
+        CS.remove(o.g);
+        o.col.on = false;
+        o.l.usado = true;
+        edificio(o.l.x, o.l.z, o.w, o.d, o.meta, o.color);
+        OBRAS.splice(OBRAS.indexOf(o), 1);
+        if (Math.hypot(P.x - o.l.x, P.z - o.l.z) < 150)
+          aviso("🏗 ¡Se terminó de construir un edificio nuevo en la ciudad!", 2500);
+        nuevaObra();
+      }
+    }
+  };
+  const tickPais = (dt, juega) => {
+    tickEstadio(dt);
+    if (!juega) return;
+    tickBuses(dt);
+    tickObras(dt);
   };
 
   // ===================== MENÚ Y PERSONAJE =====================
@@ -1335,6 +1888,9 @@
   };
   const accionPanel = (a, b) => {
     if (a == "seguir") cerrarPanel();
+    else if (a.startsWith("tv:")) sacarVehiculo(+a.slice(3));
+    else if (a == "tuning") abrirTuning();
+    else if (a.startsWith("rb:")) iniciarRB(a.slice(3));
     else if (a == "pj") menuPJ();
     else if (a == "carretera") irCarretera();
     else if (a.startsWith("t:")) {
@@ -1357,7 +1913,8 @@
       if (pagar(40000 * EMP.buses)) {
         EMP.buses++;
         guardarEmp();
-        aviso("🚌 ¡Compraste otro bus y contrataste un chofer!");
+        aviso("🚌 ¡Compraste otro bus y contrataste un chofer! Ya anda por las calles de la ciudad");
+        actualizarBuses();
         menuEmpresa();
       }
     } else if (a == "subirNivel") {
@@ -1366,6 +1923,7 @@
         guardarEmp();
         menuEmpresa();
         crecerCiudad(true);
+        actualizarBuses();
       }
     }
   };
@@ -1408,6 +1966,9 @@
   Object.assign(CI, {
     EMP,
     TERM,
+    CS,
+    CC,
+    PAIS: { TALLER, ESTADIO, BUSES, PARADAS, OBRAS, sacarVehiculo, menuTaller, terminarRB, subirPisoObra },
     crecer: crecerCiudad,
     paso: (dt) => tickCiudad(dt),
     P,
@@ -1527,7 +2088,8 @@
             // aterrizó de una voltereta
             const vueltas = Math.round(v.spin / (Math.PI * 2));
             if (Math.abs(v.spin - vueltas * Math.PI * 2) < 0.9 && vueltas > 0) {
-              if (RB.on) RB.puntos += 150 * vueltas;
+              if (RB.on) ((RB.puntos += 150 * vueltas), (RB.vueltas += vueltas));
+              ESTADIO.grito = Math.max(ESTADIO.grito, 1 + vueltas);
               aviso(
                 `🤸 ¡${vueltas} voltereta${vueltas > 1 ? "s" : ""}!${RB.on ? " +" + 150 * vueltas + " puntos" : ""}`,
                 1500,
@@ -1601,6 +2163,7 @@
       else if (cerca(L.tienda)) txt = L.tienda.txt;
       else if (cerca(L.comidas)) txt = L.comidas.txt;
       else if (cerca(L.banco, 5)) txt = L.banco.txt;
+      else if (cerca(L.taller, 5)) txt = L.taller.txt;
       else if (cerca(L.rock, 6)) txt = "Subite al crawler verde y apretá E aquí para el concurso";
       else if (cerca(L.carrera, 6)) txt = "Subite a un vehículo para la carrera";
       if (pulso("KeyE")) {
@@ -1612,6 +2175,7 @@
           P.h = 0;
           aviso("🏠 Estás en tu casa", 1500);
         } else if (cerca(L.oficina)) menuEmpresa();
+        else if (cerca(L.taller, 5)) menuTaller();
         else if (cerca(L.comidas) || cerca(L.tienda)) {
           if (P.hambre >= 99) aviso("😊 No tenés hambre");
           else if (pagar(1500)) ((P.hambre = 100), aviso("🍔 Compraste comida · ¡qué rico! −₡1 500"));
@@ -1643,9 +2207,11 @@
           ? "E: ¡empezar el CONCURSO ROCK BOUNCER! 🪨"
           : "El concurso es con el crawler verde";
       if (cerca(L.oficina, 6)) txt += " · bajate para entrar a la oficina";
+      if (cerca(L.taller, 8)) txt = "E: entrar al TALLER 🔧 (cambiar de vehículo o tuning)";
       if (pulso("KeyE")) {
         if (cerca(L.carrera, 8) && !CAR.on) empezarCarrera();
         else if (cerca(L.rock, 8) && !RB.on && v.t.crawler) empezarRB();
+        else if (cerca(L.taller, 8)) menuTaller();
         else bajarse();
       }
     }
@@ -1700,6 +2266,7 @@
     // ----- el portón del plantel se abre cuando te acercás -----
     const dP = Math.hypot(P.x - PORTON.x, P.z - PORTON.z);
     moverTerminal(dt);
+    tickPais(dt, juega);
     PORTON.abre += ((dP < 24 ? 1 : 0) - PORTON.abre) * Math.min(1, dt * 1.5);
     PORTON.hojas.forEach((o) => (o.h.position.x = PORTON.x + o.s * (4 + PORTON.abre * 7.5)));
     PORTON.col.on = PORTON.abre < 0.8;
@@ -2019,17 +2586,13 @@
     // ----- rock bouncer -----
     if (RB.on) {
       RB.t -= dt;
-      txt = `🪨 ROCK BOUNCER · ⏱ ${Math.max(0, Math.ceil(RB.t))} s · ⭐ ${Math.round(RB.puntos)} puntos · T voltereta en el aire`;
+      txt = `🏟 ${RB_MODOS[RB.modo][0]} · ⏱ ${Math.max(0, Math.ceil(RB.t))} s · ⭐ ${puntosRB()} puntos · T voltereta en el aire`;
       if (v && Math.abs(v.x - ARENA.x) < 56 && Math.abs(v.z - ARENA.z) < 60)
         RB.puntos += dt * Math.max(0, v.y - 1) * 6; // subir piedras da puntos
       if (RB.t <= 0) {
         RB.on = false;
         RB.hecho = true;
-        const total = Math.round(RB.puntos),
-          premio = Math.min(80000, total * 40),
-          nota = total > 1200 ? "🥇 ¡CAMPEÓN!" : total > 600 ? "🥈 ¡Muy bien!" : "🥉 ¡Buen intento!";
-        ganar(premio);
-        aviso(`🪨 Fin del concurso · ${total} puntos · ${nota} · +₡${premio.toLocaleString("es-CR")}`, 5000);
+        terminarRB();
       }
     }
     if (!txt && !RB.hecho && !P.enCasa)
