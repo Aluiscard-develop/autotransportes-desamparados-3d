@@ -41,6 +41,7 @@
     new T.MeshStandardMaterial({ color: 0x3f7a33, roughness: 1 }),
   );
   piso.rotation.x = -Math.PI / 2;
+  piso.position.y = -0.2; // un poquito abajo de las calles para que no parpadee (z-fighting) en ningún celular
   CS.add(piso);
 
   // ===================== MAPA =====================
@@ -182,7 +183,7 @@
       g.add(piso_);
       lista.push({ g: piso_, m, v });
     }
-    caja(g, w + 0.4, 0.5, d + 0.4, 0x616161, 0, pisos * 3.4 + 0.25, 0);
+    const techo = caja(g, w + 0.4, 0.5, d + 0.4, 0x616161, 0, pisos * 3.4 + 0.25, 0);
     if (nombre) cartel(g, nombre, Math.min(w - 1, 16), 2, "#263238", "#ffffff", 0, 4.2, d / 2 + 0.25);
     g.position.set(x, 0.25, z);
     CS.add(g);
@@ -198,6 +199,9 @@
       caido: 0,
       col: tapa(x, z, w, d, pisos * 3.4),
       nombre,
+      techo,
+      color,
+      base: pisos,
     };
     EDIF.push(e);
     return e;
@@ -361,9 +365,11 @@
     CUADRA(4) - 33,
     0,
   );
+  const LOTES = [];
   // el resto de las cuadras: edificios normales (se pueden quemar)
   const OCUPADAS = new Set([
     "0,0",
+    "0,1",
     "1,0",
     "2,0",
     "3,1",
@@ -389,7 +395,7 @@
         [-16, 16],
         [16, 16],
       ].forEach(([dx, dz], k) => {
-        if ((i + j + k) % 4 == 3) return; // algunos lotes vacíos con árboles
+        if ((i + j + k) % 4 == 3) return LOTES.push({ x: x + dx, z: z + dz, k: LOTES.length }); // lotes vacíos (la ciudad crece ahí)
         edificio(
           x + dx,
           z + dz,
@@ -998,6 +1004,219 @@
     } catch (e) {}
   };
   const porMinuto = () => EMP.buses * 1500 * EMP.nivel;
+
+  // ===================== LA CIUDAD CRECE =====================
+  // Cada vez que agrandás tu empresa crece toda la ciudad: los edificios suben pisos, aparecen edificios
+  // nuevos en los lotes vacíos, hay más carros y más gente, y el plantel se vuelve una TERMINAL que usan
+  // otras empresas de buses (nivel 2: llegan sus buses · 3: andenes techados y pasajeros esperando ·
+  // 4: sus buses entran y salen por el portón).
+  const agregarPiso = (e) => {
+    const piso_ = new T.Group(),
+      m = caja(piso_, e.w, 3.4, e.d, e.color, 0, 1.7, 0);
+    m.material = m.material.clone();
+    // pisos nuevos, modernos: vidrio corrido (una sola franja por lado, así no pesa en celulares)
+    const v = [-1, 1].map((s_) => {
+      const vv = caja(piso_, e.w - 2, 1.4, 0.1, 0x9ec6e0, 0, 1.9, s_ * (e.d / 2 + 0.02));
+      vv.material = vv.material.clone();
+      return vv;
+    });
+    piso_.position.y = e.pisos.length * 3.4;
+    e.g.add(piso_);
+    e.pisos.push({ g: piso_, m, v });
+    e.alto = e.pisos.length * 3.4;
+    e.col.alto = e.alto;
+    e.techo.position.y = e.alto + 0.25;
+  };
+  const EMPRESAS = [
+    ["Transportes La Montaña", 0x2e7d32, 0xffffff],
+    ["Buses del Sur", 0xf9a825, 0x1565c0],
+    ["Expreso Caribe", 0x00838f, 0xffeb3b],
+    ["Rápidos del Valle", 0x6a1b9a, 0xffffff],
+    ["Autobuses Pura Vida", 0xd84315, 0xfff3e0],
+    ["Transportes El Volcán", 0x37474f, 0xff7043],
+  ];
+  // la cuadra de enfrente del plantel (0,1) está reservada: ahí se construye la terminal
+  const TX = CUADRA(0),
+    TZ = CUADRA(1);
+  caja(CS, 64, 0.05, 64, 0x555555, TX, 0.27, TZ);
+  for (let k = -24; k <= 24; k += 8.8) caja(CS, 0.25, 0.02, 12, 0xffffff, TX + k + 4.4, 0.31, TZ - 8);
+  const TERM = { puestos: 0, techo: false, gente: [], moviles: [] };
+  TERM.letrero = cartel(
+    CS,
+    "🚧 AQUÍ VA A IR LA TERMINAL · agrandá tu empresa",
+    16,
+    1.6,
+    "#f9a825",
+    "#212121",
+    TX,
+    2.4,
+    TZ - 31.5,
+    Math.PI,
+    true,
+  );
+  const crecerCiudad = (anunciar) => {
+    const n = EMP.nivel;
+    // los edificios suben pisos (no los quemados), hasta 8 pisos más
+    EDIF.forEach((e) => {
+      if (e.nombre || e.noQuemar || e.fuego != -1 || e.caido || e.base == null) return;
+      const meta = e.base + Math.min(8, (n - 1) * 2);
+      while (e.pisos.length < meta) agregarPiso(e);
+    });
+    // edificios nuevos en los lotes vacíos (4 por nivel)
+    LOTES.forEach((l) => {
+      if (l.usado || l.k >= (n - 1) * 4) return;
+      l.usado = true;
+      edificio(l.x, l.z, R(16, 22), R(16, 22), 3 + Math.min(8, n * 2), COL_ED[l.k % COL_ED.length]);
+    });
+    // más carros y más gente
+    while (TRAF.filter((c) => !c.presa).length < 26 + Math.min(32, (n - 1) * 8)) {
+      const c = pk_(CALLES),
+        s_ = Math.random() < 0.5 ? 1 : -1;
+      if (Math.random() < 0.5) ponerTraf(R(-240, 240), c + s_ * 3.5, -s_, 0);
+      else ponerTraf(c - s_ * 3.5, R(-240, 240), 0, s_);
+    }
+    while (GENTE.length < 18 + Math.min(24, (n - 1) * 6)) {
+      const g = persona(pk_(COL_TRAF), pk_([0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac]));
+      CS.add(g);
+      GENTE.push({
+        g,
+        cx: CUADRA((Math.random() * 6) | 0),
+        cz: CUADRA((Math.random() * 6) | 0),
+        a: R(0, 6.28),
+        v: R(0.04, 0.07) * (Math.random() < 0.5 ? 1 : -1),
+        fase: R(0, 6),
+      });
+    }
+    // nivel 2+: otras empresas de buses empiezan a parquear sus buses (2 empresas más por nivel)
+    const meta = n >= 2 ? Math.min(EMPRESAS.length, (n - 1) * 2) : 0;
+    while (TERM.puestos < meta) {
+      const [nom, c1, c2] = EMPRESAS[TERM.puestos],
+        v = ponerVeh("bus", TX - 22 + TERM.puestos * 8.8, TZ - 8, Math.PI, c1);
+      v.g.children[2].material = mat(c2);
+      v.nombre = "Bus de " + nom;
+      v.vc = 0;
+      cartel(
+        CS,
+        nom,
+        7.6,
+        0.9,
+        "#263238",
+        "#ffffff",
+        TX - 22 + TERM.puestos * 8.8,
+        1.2,
+        TZ - 15.2,
+        Math.PI,
+        true,
+      );
+      TERM.puestos++;
+    }
+    if (n >= 2) TERM.letrero.visible = false;
+    if (n == 2 && !TERM.l2) {
+      TERM.l2 = cartel(
+        CS,
+        "🚌 PARQUEO DE BUSES · VARIAS EMPRESAS",
+        16,
+        1.6,
+        "#1565c0",
+        "#ffffff",
+        TX,
+        2.4,
+        TZ - 31.5,
+        Math.PI,
+        true,
+      );
+    }
+    // nivel 3+: ya es una TERMINAL: andén techado, bancas, pasajeros esperando y rótulo grande
+    if (n >= 3 && !TERM.techo) {
+      TERM.techo = true;
+      if (TERM.l2) TERM.l2.visible = false;
+      caja(CS, 60, 0.4, 6, 0xbdbdbd, TX, 0.45, TZ + 2); // el andén
+      caja(CS, 62, 0.3, 9, 0xeceff1, TX, 5.4, TZ + 1); // el techo
+      caja(CS, 62, 0.6, 0.3, 0xe65100, TX, 5.1, TZ - 3.4);
+      for (let k = -28; k <= 28; k += 8) {
+        caja(CS, 0.4, 5, 0.4, 0x90a4ae, TX + k, 2.9, TZ + 4.5);
+        caja(CS, 3, 0.15, 0.8, 0x6d4c41, TX + k + 4, 1.1, TZ + 4); // banca
+      }
+      cartel(
+        CS,
+        "🚏 TERMINAL DE BUSES · VARIAS EMPRESAS",
+        26,
+        2.2,
+        "#e65100",
+        "#ffffff",
+        TX,
+        7.6,
+        TZ - 3.6,
+        Math.PI,
+        true,
+      );
+      // el plantel también cambia de rótulo
+      cartel(
+        CS,
+        "TERMINAL · AUTOTRANSPORTES DESAMPARADOS",
+        17,
+        1.4,
+        "#e65100",
+        "#ffffff",
+        PORTON.x,
+        6.9,
+        PORTON.z + 0.5,
+      );
+      for (let k = 0; k < 16; k++) {
+        const g = persona(pk_(COL_TRAF), pk_([0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac]));
+        g.position.set(TX - 28 + R(0, 56), 0.65, TZ + 1 + R(-1.5, 2));
+        g.rotation.y = Math.PI + R(-0.6, 0.6); // viendo hacia los buses
+        CS.add(g);
+        TERM.gente.push(g);
+      }
+    }
+    // nivel 4+: los buses de otras empresas entran y salen de la terminal todo el tiempo
+    while (n >= 4 && TERM.moviles.length < 3) {
+      const k = TERM.moviles.length,
+        [nom, c1, c2] = EMPRESAS[(k * 2 + 1) % EMPRESAS.length],
+        g = MODELOS.bus(c1);
+      g.children[2].material = mat(c2);
+      CS.add(g);
+      TERM.moviles.push({ g, t: k * 15, nom });
+    }
+    if (anunciar)
+      aviso(
+        `🏙 ¡TODA LA CIUDAD ESTÁ CRECIENDO! Nivel ${n}: edificios más altos, edificios nuevos, más carros y más gente` +
+          (n == 2
+            ? " · otras empresas de buses empiezan a usar tu plantel"
+            : n == 3
+              ? " · ¡tu plantel ya es una TERMINAL DE BUSES!"
+              : n == 4
+                ? " · los buses de otras empresas ya entran y salen de la terminal"
+                : ""),
+        6500,
+      );
+  };
+  // el recorrido de los buses de otras empresas: llegan por la calle, entran a la terminal, esperan
+  // pasajeros en el andén y se van por el otro carril
+  const RUTA_T = [
+    [-262, -156.5],
+    [-208, -156.5],
+    [-208, -138],
+    [-208, -138],
+    [-192, -138],
+    [-192, -138],
+    [-192, -163.5],
+    [-262, -163.5],
+  ];
+  const moverTerminal = (dt) => {
+    TERM.moviles.forEach((m) => {
+      m.t = (m.t + dt) % 45;
+      const f = (m.t / 45) * (RUTA_T.length - 1),
+        i = Math.floor(f),
+        a = RUTA_T[i],
+        b = RUTA_T[i + 1],
+        k = f - i;
+      if (b[0] != a[0] || b[1] != a[1]) m.g.rotation.y = Math.atan2(-(b[0] - a[0]), -(b[1] - a[1]));
+      m.g.position.set(a[0] + (b[0] - a[0]) * k, 0.25, a[1] + (b[1] - a[1]) * k);
+    });
+  };
+
   let empT = 0;
 
   // ===================== CARRERAS =====================
@@ -1110,7 +1329,8 @@
       <div>🚌 Buses trabajando: <b>${EMP.buses}</b> · 🏢 Nivel de la empresa: <b>${EMP.nivel}</b></div>
       <div>💰 Ganás solo: <b>₡${porMinuto().toLocaleString("es-CR")} por minuto</b> (mientras estés en la ciudad)</div>
       <button data-a="comprarBus">🚌 Comprar otro bus y contratar chofer · ₡${(40000 * EMP.buses).toLocaleString("es-CR")}</button>
-      <button data-a="subirNivel">🏢 Agrandar la empresa (más plata por bus) · ₡${(120000 * EMP.nivel).toLocaleString("es-CR")}</button>
+      <div>🏙 Si agrandás la empresa, <b>crece toda la ciudad</b> y tu plantel se vuelve una terminal que usan otras empresas.</div>
+      <button data-a="subirNivel">🏢 Agrandar la empresa y la ciudad · ₡${(120000 * EMP.nivel).toLocaleString("es-CR")}</button>
       <button data-a="seguir">Salir de la oficina</button>`);
   };
   const accionPanel = (a, b) => {
@@ -1144,8 +1364,8 @@
       if (pagar(120000 * EMP.nivel)) {
         EMP.nivel++;
         guardarEmp();
-        aviso("🏢 ¡Tu empresa creció!");
         menuEmpresa();
+        crecerCiudad(true);
       }
     }
   };
@@ -1157,7 +1377,9 @@
     $("zs").value = "0";
     start();
   };
+  let crecida = false;
   const entrar = () => {
+    if (!crecida) ((crecida = true), crecerCiudad(false));
     if (state == "play") state = "paused";
     for (const k in keys) keys[k] = 0;
     if (E.g1) E.g1.gain.value = E.g3.gain.value = E.g4.gain.value = 0;
@@ -1184,6 +1406,9 @@
   };
   CI.entrar = entrar;
   Object.assign(CI, {
+    EMP,
+    TERM,
+    crecer: crecerCiudad,
     paso: (dt) => tickCiudad(dt),
     P,
     L,
@@ -1474,6 +1699,7 @@
     }
     // ----- el portón del plantel se abre cuando te acercás -----
     const dP = Math.hypot(P.x - PORTON.x, P.z - PORTON.z);
+    moverTerminal(dt);
     PORTON.abre += ((dP < 24 ? 1 : 0) - PORTON.abre) * Math.min(1, dt * 1.5);
     PORTON.hojas.forEach((o) => (o.h.position.x = PORTON.x + o.s * (4 + PORTON.abre * 7.5)));
     PORTON.col.on = PORTON.abre < 0.8;
