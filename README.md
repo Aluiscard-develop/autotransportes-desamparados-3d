@@ -46,6 +46,7 @@ En celulares y tablets aparecen botones en la pantalla.
 ## Qué tiene
 
 - **🆕 Lo más nuevo:**
+  - **💰 Dinero infinito:** en el menú, 💰 Dinero → **∞ Infinito**. El panel dice ₡ ∞, nada te quita plata y en el garaje se puede comprar todo. Tu plata de verdad queda guardada aparte.
   - **🚌 Ruta 655 San José → Playa Jacó (zonas 61 a 69):** sale de la **Terminal Atlántico Norte** en San José y pasa, en el mismo orden que en la vida real, por Paseo Colón y La Sabana, la Ruta 27 (Escazú, Santa Ana, Ciudad Colón, Atenas, Orotina, con sus **peajes**: hay que frenar para pagar), el **puente del Río Tárcoles con cocodrilos**, Herradura y **Playa Jacó**. Arriba dice cuántos km reales faltan. Hay un bus nuevo plateado con franjas naranja: **Bus a Playa Jacó**.
   - **🧍 Los pasajeros suben de uno en uno:** en cada parada caminan hasta la puerta y hay que esperar con el bus quieto hasta que suba el último (si arrancás antes, se quedan abajo).
   - **😌 Modo tranquilo:** con 🌪 Apocalipsis en **No** ya no hay avalancha, ni tanques disparando, ni accidentes, ni tormentas solas: solo manejar.
