@@ -46,6 +46,7 @@ En celulares y tablets aparecen botones en la pantalla.
 ## Qué tiene
 
 - **🆕 Lo más nuevo:**
+  - **🏙 CIUDAD LIBRE (estilo Brookhaven + GTA):** botón nuevo en el menú. Tenés **tu propio personaje** (elegís colores), empezás en el **plantel de tu empresa**, caminás, corrés, saltás y **te subís a cualquier vehículo** (buses, carros, moto, el crawler verde) con **E**. **Tu casa** por dentro: comer en la refri y dormir (hay hambre). **Asaltos** (mantené E en la tienda o el banco): estrellas de buscado y **la policía te persigue** y te arresta. **F** le prende fuego a un edificio: se pone negro piso por piso, llegan los bomberos y **se derrumba** con escombros. **B** para **construir** paredes, casitas, rampas y torres. Sos **el jefe de la empresa**: comprás buses y ganás plata sola cada minuto. **Carreras** contra 3 rivales por 8 aros, el **Concurso Rock Bouncer freestyle** con el crawler verde en la arena de piedras (volteretas con T), tráfico, gente y **la salida a la carretera con presa** que te lleva al juego de siempre.
   - **💰 Dinero infinito:** en el menú, 💰 Dinero → **∞ Infinito**. El panel dice ₡ ∞, nada te quita plata y en el garaje se puede comprar todo. Tu plata de verdad queda guardada aparte.
   - **🚌 Ruta 655 San José → Playa Jacó (zonas 61 a 69):** sale de la **Terminal Atlántico Norte** en San José y pasa, en el mismo orden que en la vida real, por Paseo Colón y La Sabana, la Ruta 27 (Escazú, Santa Ana, Ciudad Colón, Atenas, Orotina, con sus **peajes**: hay que frenar para pagar), el **puente del Río Tárcoles con cocodrilos**, Herradura y **Playa Jacó**. Arriba dice cuántos km reales faltan. Hay un bus nuevo plateado con franjas naranja: **Bus a Playa Jacó**.
   - **🧍 Los pasajeros suben de uno en uno:** en cada parada caminan hasta la puerta y hay que esperar con el bus quieto hasta que suba el último (si arrancás antes, se quedan abajo).
@@ -175,6 +176,7 @@ En todos los niveles, las piezas de los árboles, casas y postes se juntan al ca
 | [js/aeropuerto.js](js/aeropuerto.js) | El aeropuerto (zona 59), el avión de pasajeros, los viajes a otros países y las bombas en modo apocalipsis |
 | [js/desastres.js](js/desastres.js) | La Planta química con el incendio de 10 horas reales (zona 60) y los accidentes en todo el juego (`AJUSTES.desastres`) |
 | [js/ruta-jaco.js](js/ruta-jaco.js) | La Ruta 655 San José → Playa Jacó (zonas 61 a 69), el Bus a Playa Jacó, los peajes, los pasajeros caminando y el modo tranquilo |
+| [js/ciudad.js](js/ciudad.js) | La Ciudad libre: personaje, casa, vehículos, tráfico, asaltos y policía, fuego, construir, empresa, carreras y Rock Bouncer |
 | [js/pistas.js](js/pistas.js) | Las pistas 55 a 58, los tanques de guerra en todo el juego y más tráfico |
 | [js/vehiculos-mas.js](js/vehiculos-mas.js) | Los vehículos 36 a 40 (buggy, moto, bus de dos pisos, camión militar, monster bus) |
 | [js/condominio.js](js/condominio.js) | La zona 50: el condominio, mi casa, la máquina en su plataforma y la pantalla de la computadora |

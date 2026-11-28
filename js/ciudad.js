@@ -1,0 +1,1729 @@
+// =====================================================================
+// CIUDAD LIBRE (estilo Brookhaven + GTA). Se carga al final de todo.
+// Un modo aparte: en el menú, el botón "🏙 CIUDAD LIBRE". Tiene su propia escena y su propio bucle;
+// el juego de la carretera queda igual. Busca estos títulos con Ctrl+F:
+//   MAPA            · la cuadrícula de calles y qué hay en cada cuadra (LUGARES)
+//   EDIFICIOS       · edificios de varios pisos que se pueden quemar y se caen piso por piso
+//   PERSONAJE       · tu personaje (colores en "Mi personaje"), caminar, correr, saltar, hambre
+//   VEHÍCULOS       · carros, buses, moto, el crawler verde, la policía; subirse y bajarse con E
+//   TRÁFICO         · los carros que andan solos y la presa en la salida a la carretera
+//   MI CASA         · entrar a tu casa, comer en la refri, dormir
+//   ASALTOS         · asaltar la tienda y el banco; estrellas de buscado y la policía te persigue
+//   FUEGO           · F cerca de un edificio: se quema, llegan los bomberos y se derrumba
+//   CONSTRUIR       · B: poner paredes, casitas, rampas y torres (cuestan plata)
+//   EMPRESA         · sos el jefe de la empresa de buses: comprás buses y ganás plata sola
+//   CARRERAS        · la bandera de carreras: 8 puntos por la ciudad contra 3 rivales
+//   ROCK BOUNCER    · el concurso obligatorio de freestyle con el crawler verde en la arena de piedras
+// Teclas: ↑↓←→ o WASD mover · Shift correr · Espacio saltar · E acción (subirse, entrar, asaltar…)
+//         F prender fuego · B construir (1-4 la pieza, E poner) · T voltereta con el crawler · Esc menú
+// =====================================================================
+(function () {
+  const { caja, cilindro, cartel, compartir, mat, humoTex, llamaTex } = MUNDO;
+  const $c = (id) => document.getElementById(id);
+  const CI = { on: false };
+  window.CIUDAD = CI;
+
+  // ===================== ESCENA PROPIA =====================
+  const CS = new T.Scene();
+  CS.background = new T.Color(0x8fc8f0);
+  CS.fog = new T.Fog(0x8fc8f0, 120, 620);
+  const CC = new T.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 1500);
+  addEventListener("resize", () => {
+    CC.aspect = innerWidth / innerHeight;
+    CC.updateProjectionMatrix();
+  });
+  CS.add(new T.HemisphereLight(0xdfefff, 0x4a5a3a, 0.42));
+  const sol = new T.DirectionalLight(0xfff3dd, 0.65);
+  sol.position.set(120, 200, 80);
+  CS.add(sol);
+  const piso = new T.Mesh(
+    new T.PlaneGeometry(2400, 2400),
+    new T.MeshStandardMaterial({ color: 0x3f7a33, roughness: 1 }),
+  );
+  piso.rotation.x = -Math.PI / 2;
+  CS.add(piso);
+
+  // ===================== MAPA =====================
+  // calles cada 80 m (de -240 a 240); las cuadras quedan en el medio (66 m de lado)
+  const CALLES = [-240, -160, -80, 0, 80, 160, 240],
+    ANCHO = 14,
+    CUADRA = (i) => -200 + i * 80; // centro de la cuadra i (0 a 5)
+  const asfalto = new T.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.95 }),
+    acera = new T.MeshStandardMaterial({ color: 0x8d8d88, roughness: 0.9 });
+  CALLES.forEach((c) => {
+    [
+      [520 + ANCHO, ANCHO, 0, c],
+      [ANCHO, 520 + ANCHO, c, 0],
+    ].forEach(([w, d, x, z]) => {
+      const m = new T.Mesh(new T.PlaneGeometry(w, d), asfalto);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.02, z);
+      CS.add(m);
+    });
+    for (let k = -250; k < 250; k += 10) {
+      caja(CS, 0.3, 0.02, 4, 0xffffff, c, 0.04, k + 5);
+      caja(CS, 4, 0.02, 0.3, 0xffffff, k + 5, 0.04, c);
+    }
+  });
+  for (let i = 0; i < 6; i++)
+    for (let j = 0; j < 6; j++) {
+      const a = new T.Mesh(new T.BoxGeometry(66, 0.25, 66), acera);
+      a.position.set(CUADRA(i), 0.12, CUADRA(j));
+      CS.add(a);
+    }
+  // salida a la carretera: sale por el este por la calle z = 0
+  const SALIDA = { x0: 247, x1: 560, z: 0 };
+  {
+    const m = new T.Mesh(new T.PlaneGeometry(SALIDA.x1 - SALIDA.x0, 18), asfalto);
+    m.rotation.x = -Math.PI / 2;
+    m.position.set((SALIDA.x0 + SALIDA.x1) / 2, 0.02, 0);
+    CS.add(m);
+    for (let x = SALIDA.x0; x < SALIDA.x1; x += 10) caja(CS, 4, 0.02, 0.3, 0xffd600, x, 0.04, 0);
+    const g = new T.Group();
+    [-10, 10].forEach((z) => caja(g, 0.6, 7, 0.6, 0x8a8f94, 0, 3.5, z));
+    caja(g, 0.8, 0.8, 21, 0x8a8f94, 0, 7, 0);
+    cartel(g, "➡ SALIDA A LA CARRETERA", 18, 2.2, "#1b5e20", "#ffffff", -0.45, 8.6, 0, -Math.PI / 2);
+    g.position.set(300, 0, 0);
+    CS.add(g);
+  }
+
+  const colisiones = []; // cajas que no se pueden atravesar: { x0, x1, z0, z1, on, alto }
+  const tapa = (x, z, w, d, alto = 20, extra = {}) => {
+    const c = Object.assign(
+      { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, on: true, alto },
+      extra,
+    );
+    colisiones.push(c);
+    return c;
+  };
+  const persona = (ropa, piel = 0xf1c27d, pelo = 0x3e2723, pantalon = 0x263238) => {
+    const g = new T.Group(),
+      cuerpo = caja(g, 0.6, 0.8, 0.34, ropa, 0, 1.15, 0);
+    caja(g, 0.42, 0.42, 0.42, piel, 0, 1.8, 0);
+    caja(g, 0.46, 0.14, 0.46, pelo, 0, 2.05, 0);
+    const pieI = new T.Group(),
+      pieD = new T.Group(),
+      brI = new T.Group(),
+      brD = new T.Group();
+    caja(pieI, 0.22, 0.75, 0.24, pantalon, 0, -0.37, 0);
+    caja(pieD, 0.22, 0.75, 0.24, pantalon, 0, -0.37, 0);
+    caja(brI, 0.18, 0.7, 0.2, ropa, 0, -0.33, 0);
+    caja(brD, 0.18, 0.7, 0.2, ropa, 0, -0.33, 0);
+    pieI.position.set(-0.15, 0.75, 0);
+    pieD.position.set(0.15, 0.75, 0);
+    brI.position.set(-0.42, 1.52, 0);
+    brD.position.set(0.42, 1.52, 0);
+    g.add(pieI, pieD, brI, brD);
+    g.userData = { pieI, pieD, brI, brD, cuerpo };
+    return g;
+  };
+  const caminar = (g, fase, k) => {
+    const u = g.userData,
+      a = Math.sin(fase) * 0.7 * k;
+    u.pieI.rotation.x = a;
+    u.pieD.rotation.x = -a;
+    u.brI.rotation.x = -a;
+    u.brD.rotation.x = a;
+  };
+
+  // ===================== EDIFICIOS =====================
+  // cada edificio es una pila de pisos; si se quema, los pisos se ponen negros y se caen de arriba para abajo
+  const EDIF = [];
+  const COL_ED = [0xd7ccc8, 0xb0bec5, 0xffe0b2, 0xc5cae9, 0xdcedc8, 0xf8bbd0, 0xcfd8dc];
+  const edificio = (x, z, w, d, pisos, color, nombre) => {
+    const g = new T.Group(),
+      lista = [];
+    for (let p = 0; p < pisos; p++) {
+      const piso_ = new T.Group();
+      const m = caja(piso_, w, 3.4, d, color, 0, 1.7, 0);
+      m.material = m.material.clone();
+      const v = [];
+      for (let k = -w / 2 + 2; k < w / 2 - 1; k += 3.2)
+        [-1, 1].forEach((s) => {
+          const vv = caja(piso_, 1.8, 1.4, 0.1, 0x9ec6e0, k, 1.9, s * (d / 2 + 0.02));
+          vv.material = vv.material.clone();
+          v.push(vv);
+        });
+      piso_.position.y = p * 3.4;
+      g.add(piso_);
+      lista.push({ g: piso_, m, v });
+    }
+    caja(g, w + 0.4, 0.5, d + 0.4, 0x616161, 0, pisos * 3.4 + 0.25, 0);
+    if (nombre) cartel(g, nombre, Math.min(w - 1, 16), 2, "#263238", "#ffffff", 0, 4.2, d / 2 + 0.25);
+    g.position.set(x, 0.25, z);
+    CS.add(g);
+    const e = {
+      g,
+      pisos: lista,
+      x,
+      z,
+      w,
+      d,
+      alto: pisos * 3.4,
+      fuego: -1,
+      caido: 0,
+      col: tapa(x, z, w, d, pisos * 3.4),
+      nombre,
+    };
+    EDIF.push(e);
+    return e;
+  };
+
+  // ===================== LUGARES =====================
+  const L = {}; // los lugares importantes: L.plantel, L.casa, L.tienda…
+  const marcador = (x, z, color) => {
+    const m = new T.Mesh(
+      new T.CylinderGeometry(1.4, 1.4, 0.1, 20),
+      new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.6 }),
+    );
+    m.position.set(x, 0.3, z);
+    CS.add(m);
+    return m;
+  };
+  // (0,0) plantel de la empresa: patio, oficina y buses
+  {
+    const x = CUADRA(0),
+      z = CUADRA(0);
+    caja(CS, 64, 0.05, 64, 0x4a4a4a, x, 0.27, z);
+    const of = edificio(x - 22, z - 22, 18, 14, 2, 0xfafafa, "🚌 OFICINA · MI EMPRESA");
+    of.noQuemar = true;
+    L.oficina = { x: x - 22, z: z - 13.5, txt: "E: entrar a la oficina de tu empresa" };
+    marcador(L.oficina.x, L.oficina.z, 0x2196f3);
+    L.plantel = { x: x + 4, z: z + 10 };
+    cartel(CS, "PLANTEL · AUTOTRANSPORTES DESAMPARADOS", 30, 2.4, "#0d47a1", "#ffffff", x, 3, z + 33.2);
+  }
+  // (1,0) mi casa
+  {
+    const x = CUADRA(1),
+      z = CUADRA(0) + 4;
+    const g = new T.Group();
+    caja(g, 16, 3.4, 12, 0xf7f7f2, 0, 1.7, 0);
+    caja(g, 16, 3.2, 12, 0xf7f7f2, 0, 5, 0);
+    const t = new T.Shape();
+    t.moveTo(-8.6, 0);
+    t.lineTo(8.6, 0);
+    t.lineTo(0, 3.6);
+    const techo = new T.Mesh(
+      new T.ExtrudeGeometry(t, { depth: 13, bevelEnabled: false }).translate(0, 0, -6.5),
+      mat(0xc62828),
+    );
+    techo.position.y = 6.6;
+    g.add(techo);
+    caja(g, 1.6, 2.6, 0.2, 0x6d4c41, 0, 1.3, 6.05);
+    [-5, 5].forEach((k) => [1.9, 5.1].forEach((y) => caja(g, 2.4, 1.5, 0.12, 0x9ec6e0, k, y, 6.02)));
+    cartel(g, "🏠 MI CASA", 5, 1.2, "#c62828", "#ffffff", 0, 3.1, 6.2);
+    g.position.set(x, 0.25, z);
+    CS.add(g);
+    tapa(x, z, 16, 12, 8);
+    L.casa = { x, z: z + 7.6, txt: "E: entrar a tu casa" };
+    marcador(L.casa.x, L.casa.z, 0x4caf50);
+  }
+  // (2,0) tienda · (3,1) banco · (2,2) comisaría · (3,3) bomberos · (4,0) gasolinera
+  const negocio = (i, j, w, d, color, nombre, clave, txt, colorMarca) => {
+    const x = CUADRA(i),
+      z = CUADRA(j);
+    const e = edificio(x, z, w, d, 1, color, nombre);
+    L[clave] = { x, z: z + d / 2 + 2, txt, e };
+    marcador(L[clave].x, L[clave].z, colorMarca);
+    return e;
+  };
+  negocio(
+    2,
+    0,
+    22,
+    14,
+    0xffe082,
+    "🛒 SÚPER EL BARATO",
+    "tienda",
+    "E: comprar comida · mantené E para ASALTAR",
+    0xffc107,
+  );
+  negocio(
+    3,
+    1,
+    26,
+    18,
+    0xeceff1,
+    "🏦 BANCO DE MENTIRITA",
+    "banco",
+    "Mantené E para ASALTAR el banco",
+    0xffc107,
+  );
+  negocio(2, 2, 24, 16, 0x1a237e, "🚓 COMISARÍA", "comisaria", "Comisaría", 0x2196f3).noQuemar = true;
+  negocio(3, 3, 24, 16, 0xc62828, "🚒 BOMBEROS", "bomberos", "Estación de bomberos", 0xf44336).noQuemar =
+    true;
+  negocio(
+    4,
+    0,
+    18,
+    12,
+    0xfff3e0,
+    "⛽ GASOLINERA Y COMIDAS",
+    "comidas",
+    "E: comprar comida (₡1 500)",
+    0xffc107,
+  );
+  // (5,2)-(5,3) arena del Rock Bouncer
+  const ARENA = { x: CUADRA(5), z: (CUADRA(2) + CUADRA(3)) / 2, r: 60 };
+  // (1,4) la bandera de carreras · (4,4)-(5,5) lote para construir
+  L.carrera = { x: CUADRA(1), z: CUADRA(4) - 26, txt: "E: empezar la CARRERA (₡ premio)" };
+  {
+    cilindro(CS, 0.15, 6, 0xeeeeee, L.carrera.x + 3, 3, L.carrera.z);
+    const b = new T.Mesh(
+      new T.PlaneGeometry(3, 2),
+      new T.MeshBasicMaterial({
+        map: (() => {
+          const c = document.createElement("canvas");
+          c.width = c.height = 64;
+          const x = c.getContext("2d");
+          for (let i = 0; i < 8; i++)
+            for (let k = 0; k < 8; k++)
+              ((x.fillStyle = (i + k) % 2 ? "#111" : "#fff"), x.fillRect(i * 8, k * 8, 8, 8));
+          return new T.CanvasTexture(c);
+        })(),
+        side: T.DoubleSide,
+      }),
+    );
+    b.position.set(L.carrera.x + 4.5, 5, L.carrera.z);
+    CS.add(b);
+    marcador(L.carrera.x, L.carrera.z, 0xffffff);
+  }
+  caja(CS, 130, 0.06, 130, 0x8d7b5a, CUADRA(4.5), 0.28, CUADRA(4.5)); // lote de tierra
+  cartel(
+    CS,
+    "🏗 LOTE PARA CONSTRUIR (B)",
+    14,
+    1.8,
+    "#f57f17",
+    "#111111",
+    CUADRA(4) - 30,
+    2.2,
+    CUADRA(4) - 33,
+    0,
+  );
+  // el resto de las cuadras: edificios normales (se pueden quemar)
+  const OCUPADAS = new Set([
+    "0,0",
+    "1,0",
+    "2,0",
+    "3,1",
+    "2,2",
+    "3,3",
+    "4,0",
+    "5,2",
+    "5,3",
+    "4,4",
+    "4,5",
+    "5,4",
+    "5,5",
+    "1,4",
+  ]);
+  for (let i = 0; i < 6; i++)
+    for (let j = 0; j < 6; j++) {
+      if (OCUPADAS.has(i + "," + j)) continue;
+      const x = CUADRA(i),
+        z = CUADRA(j);
+      [
+        [-16, -16],
+        [16, -16],
+        [-16, 16],
+        [16, 16],
+      ].forEach(([dx, dz], k) => {
+        if ((i + j + k) % 4 == 3) return; // algunos lotes vacíos con árboles
+        edificio(
+          x + dx,
+          z + dz,
+          R(18, 26),
+          R(18, 26),
+          2 + ((i * 7 + j * 3 + k) % 7),
+          COL_ED[(i + j * 2 + k) % COL_ED.length],
+        );
+      });
+      for (let k = 0; k < 3; k++) {
+        const ax = x + R(-28, 28),
+          az = z + R(-28, 28);
+        cilindro(CS, 0.3, 3, 0x6d4c41, ax, 1.7, az);
+        const c = new T.Mesh(compartir(new T.IcosahedronGeometry(2, 0)), mat(0x3f8f3a));
+        c.position.set(ax, 4.2, az);
+        CS.add(c);
+      }
+    }
+
+  // ===================== ROCK BOUNCER: el piso de piedras =====================
+  // la altura del piso en cualquier punto (solo la arena y las rampas que construís tienen altura)
+  const PIEDRAS = [];
+  for (let i = 0; i < 22; i++)
+    PIEDRAS.push({
+      x: ARENA.x + R(-45, 45),
+      z: ARENA.z + R(-48, 48),
+      r: R(5, 11),
+      h: R(2, 7),
+    });
+  PIEDRAS.forEach((p) => {
+    const m = new T.Mesh(
+      compartir(new T.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2)),
+      mat(0x8d7f72, { roughness: 1, flatShading: true }),
+    );
+    m.scale.set(p.r, p.h, p.r);
+    m.position.set(p.x, 0, p.z);
+    CS.add(m);
+  });
+  caja(CS, 110, 0.08, 120, 0xa1887f, ARENA.x, 0.27, ARENA.z);
+  for (let k = -55; k <= 55; k += 5) {
+    caja(CS, 0.3, 1.2, 0.3, 0xffffff, ARENA.x - 56, 0.6, ARENA.z + k);
+  }
+  cartel(
+    CS,
+    "🪨 CONCURSO ROCK BOUNCER FREESTYLE",
+    24,
+    2.6,
+    "#33691e",
+    "#ffffff",
+    ARENA.x - 56.5,
+    4,
+    ARENA.z,
+    -Math.PI / 2,
+  );
+  L.rock = {
+    x: ARENA.x - 50,
+    z: ARENA.z - 50,
+    txt: "E: inscribirte en el CONCURSO ROCK BOUNCER (con el crawler verde)",
+  };
+  marcador(L.rock.x, L.rock.z, 0x76ff03);
+  const CONSTR = []; // lo que construís (las rampas dan altura)
+  const altura = (x, z) => {
+    let h = 0;
+    if (Math.abs(x - ARENA.x) < 56 && Math.abs(z - ARENA.z) < 60)
+      for (const p of PIEDRAS) {
+        const d = Math.hypot(x - p.x, z - p.z);
+        if (d < p.r) h = Math.max(h, p.h * Math.sqrt(1 - (d / p.r) ** 2));
+      }
+    for (const c of CONSTR)
+      if (c.tipo == "rampa") {
+        const lx = (x - c.x) * Math.cos(c.ry) - (z - c.z) * Math.sin(c.ry),
+          lz = (x - c.x) * Math.sin(c.ry) + (z - c.z) * Math.cos(c.ry);
+        if (Math.abs(lx) < 3 && lz < 4 && lz > -4) h = Math.max(h, ((4 - lz) / 8) * 3);
+      }
+    return h;
+  };
+
+  // ===================== VEHÍCULOS =====================
+  const rueda = (g, r, x, y, z, color = 0x1d1d1d) => {
+    const m = cilindro(g, r, r * 0.8, color, x, y, z);
+    m.rotation.z = Math.PI / 2;
+    return m;
+  };
+  const MODELOS = {
+    carro(c) {
+      const g = new T.Group();
+      caja(g, 2, 0.8, 4.4, c, 0, 0.8, 0);
+      caja(g, 1.8, 0.7, 2.2, c, 0, 1.5, 0.2);
+      caja(g, 1.82, 0.5, 2, 0x263238, 0, 1.55, 0.2, { roughness: 0.1 });
+      [-1, 1].forEach((x) => [-1.4, 1.4].forEach((z) => rueda(g, 0.4, x * 0.95, 0.4, z)));
+      return g;
+    },
+    bus(c = 0xffffff) {
+      const g = new T.Group();
+      caja(g, 2.6, 3, 11, c, 0, 1.9, 0);
+      caja(g, 2.62, 1.2, 9.5, 0x263238, 0, 2.6, 0.4);
+      caja(g, 2.62, 0.4, 11, 0x1565c0, 0, 1.1, 0);
+      caja(g, 2.4, 1.2, 0.1, 0x263238, 0, 2.6, -5.5);
+      [-1, 1].forEach((x) => [-3.6, 3.4].forEach((z) => rueda(g, 0.55, x * 1.25, 0.55, z)));
+      return g;
+    },
+    moto(c) {
+      const g = new T.Group();
+      caja(g, 0.5, 0.6, 2, c, 0, 0.8, 0);
+      caja(g, 0.6, 0.15, 0.9, 0x111111, 0, 1.15, 0.3);
+      rueda(g, 0.4, 0, 0.4, -0.9);
+      rueda(g, 0.4, 0, 0.4, 0.9);
+      return g;
+    },
+    crawler() {
+      const g = new T.Group(),
+        V = 0x43a047;
+      caja(g, 2, 0.5, 3.6, V, 0, 1.4, 0);
+      caja(g, 1.6, 0.4, 1.2, 0x111111, 0, 1.8, 0.4); // asientos
+      [
+        [-0.9, -1.2],
+        [0.9, -1.2],
+        [-0.9, 1.4],
+        [0.9, 1.4],
+      ].forEach(([x, z]) => caja(g, 0.12, 1.4, 0.12, 0x76ff03, x, 2.3, z)); // jaula
+      caja(g, 1.9, 0.12, 2.7, 0x76ff03, 0, 3, 0.1);
+      [-1, 1].forEach((x) => [-1.3, 1.3].forEach((z) => rueda(g, 0.85, x * 1.35, 0.85, z, 0x222222)));
+      return g;
+    },
+    policia() {
+      const g = MODELOS.carro(0x1a237e);
+      caja(g, 1.85, 0.2, 2.3, 0xffffff, 0, 1.2, 0.2);
+      const a = caja(g, 0.5, 0.25, 0.35, 0xff1744, -0.4, 1.95, 0.2, { emissive: 0xff1744 }),
+        b = caja(g, 0.5, 0.25, 0.35, 0x2979ff, 0.4, 1.95, 0.2, { emissive: 0x2979ff });
+      g.userData.luces = [a, b];
+      return g;
+    },
+    bomberos() {
+      const g = new T.Group();
+      caja(g, 2.6, 2.6, 9, 0xc62828, 0, 1.7, 0);
+      caja(g, 2.62, 0.25, 9, 0xffffff, 0, 1.3, 0);
+      caja(g, 0.5, 0.3, 7, 0xb0bec5, 0, 3.2, 0.5);
+      [-1, 1].forEach((x) => [-3, 3].forEach((z) => rueda(g, 0.55, x * 1.25, 0.55, z)));
+      return g;
+    },
+  };
+  // [nombre, modelo, máx m/s, aceleración, giro, radio, ancho, largo, a qué vehículo de la carretera equivale]
+  const TIPOS = {
+    carro: { n: "Carro", max: 30, acc: 14, giro: 1.7, r: 2.2, vc: 4 },
+    deportivo: { n: "Carro deportivo", max: 44, acc: 22, giro: 1.9, r: 2.2, vc: 4 },
+    bus: { n: "Bus de la empresa", max: 22, acc: 7, giro: 1.0, r: 5.5, vc: 0 },
+    moto: { n: "Moto", max: 38, acc: 20, giro: 2.3, r: 1.1, vc: 37 },
+    crawler: { n: "Crawler verde (Rock Bouncer)", max: 26, acc: 16, giro: 1.6, r: 2.2, vc: 4, crawler: true },
+    policia: { n: "Patrulla", max: 36, acc: 18, giro: 1.8, r: 2.2, vc: 4 },
+  };
+  const VEH = [];
+  const ponerVeh = (tipo, x, z, h, color) => {
+    const g =
+      tipo == "carro" || tipo == "deportivo"
+        ? MODELOS.carro(color)
+        : tipo == "bus"
+          ? MODELOS.bus(color)
+          : MODELOS[tipo](color);
+    CS.add(g);
+    const v = {
+      g,
+      tipo,
+      t: TIPOS[tipo],
+      x,
+      z,
+      h,
+      v: 0,
+      y: 0,
+      vy: 0,
+      rx: 0,
+      rz: 0,
+      spin: 0,
+      x0: x,
+      z0: z,
+      h0: h,
+    };
+    VEH.push(v);
+    return v;
+  };
+  // los buses de tu empresa en el plantel, y carros parqueados por la ciudad
+  for (let k = 0; k < 4; k++)
+    ponerVeh("bus", CUADRA(0) - 6 + k * 7, CUADRA(0) + 6, 0, [0xffffff, 0xffd54f, 0xef5350, 0x81d4fa][k]);
+  ponerVeh("deportivo", CUADRA(1) + 12, CUADRA(0) + 18, Math.PI / 2, 0xff1744); // en tu casa
+  ponerVeh("moto", CUADRA(1) - 10, CUADRA(0) + 18, 0, 0x212121);
+  ponerVeh("crawler", L.rock.x + 6, L.rock.z + 4, Math.PI, 0);
+  [
+    [-80, -40],
+    [0, 120],
+    [-160, 40],
+    [80, 200],
+    [160, -120],
+    [-240, 160],
+  ].forEach(([x, z], k) =>
+    ponerVeh("carro", x + 4, z, 0, [0x1e88e5, 0xfdd835, 0x8e24aa, 0x43a047, 0xf4511e, 0xeeeeee][k]),
+  );
+
+  // ===================== TRÁFICO =====================
+  const TRAF = [];
+  const COL_TRAF = [0x1e88e5, 0xfdd835, 0xe53935, 0x43a047, 0xeeeeee, 0x212121, 0x8e24aa, 0xff7043];
+  const ponerTraf = (x, z, dx, dz, presa) => {
+    const g = MODELOS.carro(pk_(COL_TRAF));
+    CS.add(g);
+    TRAF.push({ g, x, z, dx, dz, v: 0, max: R(9, 14), presa, hit: 0, vy: 0, y: 0 });
+  };
+  for (let k = 0; k < 26; k++) {
+    const eje = Math.random() < 0.5,
+      c = pk_(CALLES),
+      s = Math.random() < 0.5 ? 1 : -1,
+      p = R(-240, 240);
+    if (eje) ponerTraf(p, c + s * 3.5, -s, 0);
+    else ponerTraf(c - s * 3.5, p, 0, s);
+  }
+  // la presa: una fila de carros casi quietos entrando a la ciudad por la salida a la carretera
+  for (let k = 0; k < 14; k++) ponerTraf(SALIDA.x0 + 30 + k * 7, -3.5, -1, 0, true);
+  for (let k = 0; k < 10; k++) ponerTraf(SALIDA.x0 + 40 + k * 7.5, 3.5, 1, 0, true);
+
+  // gente caminando por las aceras
+  const GENTE = [];
+  for (let k = 0; k < 18; k++) {
+    const g = persona(pk_(COL_TRAF), pk_([0xf1c27d, 0xc68642, 0x8d5524, 0xffdbac]));
+    CS.add(g);
+    const i = (Math.random() * 6) | 0,
+      j = (Math.random() * 6) | 0;
+    GENTE.push({
+      g,
+      cx: CUADRA(i),
+      cz: CUADRA(j),
+      a: R(0, 6.28),
+      v: R(0.04, 0.07) * (Math.random() < 0.5 ? 1 : -1),
+      fase: R(0, 6),
+    });
+  }
+
+  // ===================== PERSONAJE =====================
+  let PJ_COL = { ropa: 0x1e88e5, piel: 0xf1c27d, pelo: 0x3e2723, pantalon: 0x263238, nombre: "Yo" };
+  try {
+    PJ_COL = Object.assign(PJ_COL, JSON.parse(localStorage.getItem("ciudadPJ") || "{}"));
+  } catch (e) {}
+  let pj = persona(PJ_COL.ropa, PJ_COL.piel, PJ_COL.pelo, PJ_COL.pantalon);
+  CS.add(pj);
+  const P = {
+    x: 0,
+    z: 0,
+    h: 0,
+    y: 0,
+    vy: 0,
+    fase: 0,
+    hambre: 100,
+    dentro: null,
+    enCasa: false,
+    estrellas: 0,
+    estrT: 0,
+    preso: 0,
+  };
+  const rehacerPJ = () => {
+    CS.remove(pj);
+    pj = persona(PJ_COL.ropa, PJ_COL.piel, PJ_COL.pelo, PJ_COL.pantalon);
+    CS.add(pj);
+  };
+
+  // ===================== MI CASA (por dentro) =====================
+  // el cuarto está lejos de la ciudad (x = 3000) y se ve solo cuando estás adentro
+  const CASA_IN = { x: 3000, z: 0 };
+  {
+    const g = new T.Group();
+    caja(g, 22, 0.2, 16, 0xbcaaa4, 0, 0, 0); // piso de madera
+    caja(g, 22, 4, 0.3, 0xfff8e1, 0, 2, -8);
+    caja(g, 22, 4, 0.3, 0xfff8e1, 0, 2, 8);
+    caja(g, 0.3, 4, 16, 0xfff8e1, -11, 2, 0);
+    caja(g, 0.3, 4, 16, 0xfff8e1, 11, 2, 0);
+    caja(g, 1.6, 2.6, 0.1, 0x6d4c41, 0, 1.3, 7.8); // puerta
+    caja(g, 1.6, 3, 1.2, 0xeceff1, -9, 1.5, -6.8); // refri
+    caja(g, 0.1, 1.2, 0.1, 0x9e9e9e, -8.4, 1.8, -6.15);
+    caja(g, 4, 0.9, 1.2, 0x8d6e63, -5, 0.45, -7); // cocina
+    caja(g, 3, 0.6, 5, 0x1565c0, 8, 0.4, -5); // cama
+    caja(g, 3, 0.3, 1.2, 0xffffff, 8, 0.85, -7);
+    caja(g, 4.2, 0.9, 1.6, 0x795548, 3, 0.45, 4); // sillón
+    caja(g, 3, 1.8, 0.1, 0x111111, 3, 2.2, 7.7, { emissive: 0x2244aa, emissiveIntensity: 0.6 }); // tele
+    caja(g, 2.4, 0.7, 2.4, 0xa1887f, -4, 0.35, 2); // mesa
+    cartel(g, "🍗 REFRI (E: comer)", 4, 0.8, "#1565c0", "#ffffff", -9, 3.4, -6.1);
+    cartel(g, "🛏 (E: dormir)", 3.4, 0.8, "#1565c0", "#ffffff", 8, 2, -7.6);
+    const luz = new T.PointLight(0xfff3dd, 1, 30);
+    luz.position.set(0, 3.6, 0);
+    g.add(luz);
+    g.position.set(CASA_IN.x, 0, CASA_IN.z);
+    CS.add(g);
+  }
+
+  // ===================== HUD Y BOTONES =====================
+  const hud = document.createElement("div");
+  hud.id = "ciuHud";
+  hud.innerHTML = `<div id="ciuInfo"></div><div id="ciuEstr"></div><div id="ciuAyuda"></div>
+    <div id="ciuBtns"><button data-ck="KeyE">E</button><button data-ck="KeyF">🔥</button><button data-ck="KeyB">🏗</button><button data-ck="Space">⤒</button><button data-ck="KeyT">🤸</button><button data-ck="Escape">☰</button></div>
+    <div id="ciuPanel"></div>`;
+  document.body.appendChild(hud);
+  const info = $c("ciuInfo"),
+    estr = $c("ciuEstr"),
+    ayuda = $c("ciuAyuda"),
+    panel = $c("ciuPanel");
+  const K = {}; // teclas en la ciudad
+  const plata = () => (window.DINERO_INFINITO && DINERO_INFINITO() ? Infinity : wallet);
+  const pagar = (n) => {
+    if (plata() == Infinity) return true;
+    if (wallet < n) {
+      aviso(`💸 No te alcanza: cuesta ₡${n.toLocaleString("es-CR")}`);
+      return false;
+    }
+    wallet -= n;
+    return true;
+  };
+  const ganar = (n) => {
+    if (plata() != Infinity) wallet += n;
+  };
+  let avisoT = 0;
+  const aviso = (t, ms = 2600) => {
+    const m = $c("msg");
+    m.textContent = t;
+    m.style.opacity = 1;
+    avisoT = ms / 1000;
+  };
+  hud.querySelectorAll("[data-ck]").forEach((b) => {
+    const k = b.dataset.ck;
+    b.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      apretar(k);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, () => (K[k] = 0)));
+  });
+  // en la ciudad las teclas son de la ciudad (no reinician ni cambian la cámara de la carretera)
+  const apretar = (k) => {
+    if (!K[k]) pulsos[k] = true;
+    K[k] = 1;
+    if (k == "Escape") abrirMenu();
+  };
+  const pulsos = {};
+  const pulso = (k) => {
+    const p = pulsos[k];
+    pulsos[k] = false;
+    return p;
+  };
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (!CI.on || e.target.tagName == "INPUT") return;
+      e.stopPropagation();
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+      if (!e.repeat) apretar(e.code);
+      if (AC && AC.state == "suspended") AC.resume();
+    },
+    true,
+  );
+  document.addEventListener(
+    "keyup",
+    (e) => {
+      if (!CI.on) return;
+      e.stopPropagation();
+      K[e.code] = 0;
+    },
+    true,
+  );
+  const tecla = (...ks) => ks.some((k) => K[k] || keys[k]);
+  const ARR = () => tecla("ArrowUp", "KeyW", "TG"),
+    ABA = () => tecla("ArrowDown", "KeyS", "TB"),
+    IZQ = () => tecla("ArrowLeft", "KeyA", "TL"),
+    DER = () => tecla("ArrowRight", "KeyD", "TR");
+
+  // ===================== ASALTOS Y POLICÍA =====================
+  const POLI = [];
+  const ponerPoli = () => {
+    const ang = R(0, 6.28),
+      g = MODELOS.policia();
+    CS.add(g);
+    POLI.push({ g, x: P.x + Math.cos(ang) * 160, z: P.z + Math.sin(ang) * 160, h: 0, v: 0, cerca: 0 });
+  };
+  const buscado = (n, porque) => {
+    P.estrellas = Math.min(5, Math.max(P.estrellas, n));
+    P.estrT = 0;
+    aviso(`🚨 ${porque} · ¡Te busca la policía! ${"⭐".repeat(P.estrellas)}`, 3000);
+  };
+  const asalto = { lugar: null, t: 0 };
+  const arrestar = () => {
+    const multa = Math.min(wallet, 5000 * P.estrellas);
+    if (plata() != Infinity) wallet -= multa;
+    P.estrellas = 0;
+    POLI.forEach((p) => CS.remove(p.g));
+    POLI.length = 0;
+    bajarse(true);
+    P.x = L.comisaria.x;
+    P.z = L.comisaria.z + 3;
+    P.preso = 4;
+    aviso(
+      `🚔 ¡TE ARRESTARON! Pagaste ₡${multa.toLocaleString("es-CR")} de multa y te soltaron en la comisaría`,
+      4000,
+    );
+  };
+
+  // ===================== FUEGO =====================
+  const LLAMAS = [],
+    HUMOS = [],
+    ESC = [];
+  for (let k = 0; k < 60; k++) {
+    const s = new T.Sprite(
+      new T.SpriteMaterial({
+        map: llamaTex,
+        color: 0xff8a3d,
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        opacity: 0,
+      }),
+    );
+    CS.add(s);
+    LLAMAS.push({ s, e: null, dx: 0, dz: 0, piso: 0, f: R(0, 6) });
+    const h = new T.Sprite(
+      new T.SpriteMaterial({
+        map: humoTex,
+        color: 0x262626,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+      }),
+    );
+    CS.add(h);
+    HUMOS.push({ s: h, e: null, t: R(0, 1) });
+  }
+  const escMesh = new T.InstancedMesh(
+    compartir(new T.BoxGeometry(1, 1, 1)),
+    new T.MeshStandardMaterial({ color: 0x8a8580, roughness: 1 }),
+    220,
+  );
+  escMesh.count = 0;
+  escMesh.frustumCulled = false;
+  CS.add(escMesh);
+  for (let k = 0; k < 220; k++)
+    ESC.push({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, s: 1, rx: 0, quieto: true });
+  let escI = 0;
+  const escombros = (x, y, z, w, d, n) => {
+    for (let k = 0; k < n; k++) {
+      const p = ESC[escI++ % ESC.length];
+      Object.assign(p, {
+        x: x + R(-w / 2, w / 2),
+        y,
+        z: z + R(-d / 2, d / 2),
+        vx: R(-6, 6),
+        vy: R(0, 6),
+        vz: R(-6, 6),
+        s: R(0.6, 2.4),
+        rx: R(0, 6),
+        quieto: false,
+      });
+    }
+  };
+  const BOMB = { g: MODELOS.bomberos(), e: null, t: 0 };
+  BOMB.g.visible = false;
+  CS.add(BOMB.g);
+  const quemar = (e) => {
+    if (e.fuego >= 0 || e.caido) return;
+    e.fuego = 0;
+    let n = 0;
+    for (const l of LLAMAS)
+      if (!l.e && n < 10) {
+        l.e = e;
+        l.dx = R(-e.w / 2, e.w / 2);
+        l.dz = Math.random() < 0.5 ? -e.d / 2 - 0.4 : e.d / 2 + 0.4;
+        l.piso = n % e.pisos.length;
+        n++;
+      }
+    n = 0;
+    for (const h of HUMOS)
+      if (!h.e && n < 6) {
+        h.e = e;
+        n++;
+      }
+    buscado(2, "🔥 ¡Le prendiste fuego a un edificio!");
+  };
+
+  // ===================== CONSTRUIR =====================
+  const PIEZAS = [
+    { n: "Pared", costo: 1000, w: 8, d: 0.6, h: 3, color: 0xbcaaa4 },
+    { n: "Casita", costo: 8000, w: 8, d: 8, h: 4, color: 0xffcc80 },
+    { n: "Rampa", costo: 2500, w: 6, d: 8, h: 3, color: 0x9e9e9e, tipo: "rampa" },
+    { n: "Torre", costo: 15000, w: 6, d: 6, h: 14, color: 0x90a4ae },
+  ];
+  const CONS = { on: false, k: 0, fantasma: null };
+  const hacerPieza = (p) => {
+    const g = new T.Group();
+    if (p.tipo == "rampa") {
+      const s = new T.Shape();
+      s.moveTo(-4, 0);
+      s.lineTo(4, 0);
+      s.lineTo(4, 3);
+      s.lineTo(-4, 0);
+      const m = new T.Mesh(
+        new T.ExtrudeGeometry(s, { depth: 6, bevelEnabled: false }).translate(0, 0, -3),
+        mat(p.color),
+      );
+      m.rotation.y = Math.PI / 2;
+      g.add(m);
+    } else if (p.n == "Casita") {
+      caja(g, p.w, p.h, p.d, p.color, 0, p.h / 2, 0);
+      const t = new T.Mesh(new T.ConeGeometry(6.2, 3, 4), mat(0x8d6e63));
+      t.position.y = p.h + 1.5;
+      t.rotation.y = Math.PI / 4;
+      g.add(t);
+      caja(g, 1.4, 2.4, 0.1, 0x6d4c41, 0, 1.2, p.d / 2 + 0.02);
+    } else {
+      caja(g, p.w, p.h, p.d, p.color, 0, p.h / 2, 0);
+      if (p.n == "Torre")
+        for (let y = 2; y < p.h; y += 3) caja(g, p.w + 0.1, 1, p.d + 0.1, 0x9ec6e0, 0, y, 0);
+    }
+    return g;
+  };
+  const elegirPieza = (k) => {
+    CONS.k = k;
+    if (CONS.fantasma) CS.remove(CONS.fantasma);
+    CONS.fantasma = hacerPieza(PIEZAS[k]);
+    CONS.fantasma.traverse(
+      (o) =>
+        o.isMesh &&
+        ((o.material = o.material.clone()), (o.material.transparent = true), (o.material.opacity = 0.45)),
+    );
+    CS.add(CONS.fantasma);
+  };
+
+  // ===================== EMPRESA =====================
+  let EMP = { buses: 1, nivel: 1, nombre: "Autotransportes Desamparados" };
+  try {
+    EMP = Object.assign(EMP, JSON.parse(localStorage.getItem("ciudadEmpresa") || "{}"));
+  } catch (e) {}
+  const guardarEmp = () => {
+    try {
+      localStorage.setItem("ciudadEmpresa", JSON.stringify(EMP));
+    } catch (e) {}
+  };
+  const porMinuto = () => EMP.buses * 1500 * EMP.nivel;
+  let empT = 0;
+
+  // ===================== CARRERAS =====================
+  const PUNTOS = [
+    [CUADRA(1), -160],
+    [-80, -160],
+    [-80, 80],
+    [80, 80],
+    [80, -80],
+    [240, -80],
+    [240, 160],
+    [0, 160],
+  ].map(([x, z]) => {
+    const m = new T.Mesh(new T.TorusGeometry(6, 0.5, 8, 24), new T.MeshBasicMaterial({ color: 0xffd600 }));
+    m.position.set(x, 6, z);
+    m.visible = false;
+    CS.add(m);
+    return { x, z, m };
+  });
+  const CAR = { on: false, t: 0, i: 0, cuenta: 0, rivales: [] };
+  const empezarCarrera = () => {
+    if (!P.dentro) return aviso("🏁 Subite a un vehículo para correr la carrera");
+    Object.assign(CAR, { on: true, t: 0, i: 0, cuenta: 3 });
+    P.dentro.x = L.carrera.x;
+    P.dentro.z = L.carrera.z + 6;
+    P.dentro.h = Math.PI;
+    P.dentro.v = 0;
+    CAR.rivales.forEach((r) => CS.remove(r.g));
+    CAR.rivales = [0xe53935, 0xfdd835, 0x8e24aa].map((c, k) => {
+      const g = MODELOS.carro(c);
+      CS.add(g);
+      return { g, x: L.carrera.x - 4 - k * 4, z: L.carrera.z + 6, i: 0, v: 0, max: R(25, 31), fin: 0 };
+    });
+    PUNTOS.forEach((p, k) => (p.m.visible = k == 0));
+    aviso("🏁 ¡CARRERA! Pasá por los 8 aros amarillos antes que los rivales · 3…", 2000);
+  };
+
+  // ===================== ROCK BOUNCER =====================
+  const RB = { on: false, t: 0, puntos: 0, aire: 0, alto: 0, vueltas: 0, hecho: false };
+  const empezarRB = () => {
+    if (!P.dentro || !P.dentro.t.crawler)
+      return aviso("🪨 El concurso es con el CRAWLER VERDE: está parqueado aquí al lado");
+    Object.assign(RB, { on: true, t: 60, puntos: 0, aire: 0, alto: 0, vueltas: 0 });
+    P.dentro.x = ARENA.x - 40;
+    P.dentro.z = ARENA.z;
+    P.dentro.h = -Math.PI / 2;
+    aviso(
+      "🪨🟢 ¡CONCURSO ROCK BOUNCER FREESTYLE! 60 segundos: subí las piedras, volá alto y da volteretas (T)",
+      4000,
+    );
+  };
+
+  // ===================== SUBIRSE Y BAJARSE =====================
+  const subirse = (v) => {
+    P.dentro = v;
+    pj.visible = false;
+    aviso(`🚗 Te subiste: ${v.t.n} · E para bajarte`, 2000);
+  };
+  const bajarse = (callado) => {
+    const v = P.dentro;
+    if (!v) return;
+    P.dentro = null;
+    pj.visible = true;
+    P.x = v.x + Math.cos(v.h) * (v.t.r + 1.2);
+    P.z = v.z - Math.sin(v.h) * (v.t.r + 1.2);
+    P.y = 0;
+    v.v = 0;
+    if (!callado) aviso("🚶 Te bajaste", 1200);
+  };
+
+  // ===================== MENÚ Y PERSONAJE =====================
+  const abrirMenu = () => {
+    if (panel.dataset.abierto) return cerrarPanel();
+    mostrarPanel(`<b>🏙 CIUDAD LIBRE</b>
+      <button data-a="seguir">▶ Seguir jugando</button>
+      <button data-a="pj">🧍 Mi personaje</button>
+      <button data-a="carretera">🛣 Ir al juego de la carretera</button>
+      <p style="font-size:12px;opacity:.85">↑↓←→ mover · Shift correr · Espacio saltar · E acción · F fuego · B construir · T voltereta</p>`);
+  };
+  const mostrarPanel = (html) => {
+    panel.innerHTML = html;
+    panel.dataset.abierto = "1";
+    panel.style.display = "flex";
+    panel.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => accionPanel(b.dataset.a, b)));
+  };
+  const cerrarPanel = () => {
+    panel.style.display = "none";
+    delete panel.dataset.abierto;
+  };
+  const COLS_PJ = ["#1e88e5", "#e53935", "#43a047", "#fdd835", "#8e24aa", "#212121", "#ff7043", "#ffffff"],
+    PIELES = ["#ffdbac", "#f1c27d", "#c68642", "#8d5524"],
+    PELOS = ["#3e2723", "#212121", "#fdd835", "#d84315", "#9e9e9e"];
+  const menuPJ = () => {
+    const fila = (titulo, campo, lista) =>
+      `<div>${titulo}: ${lista.map((c) => `<button data-a="c:${campo}:${c}" style="background:${c};width:30px;height:30px;border:2px solid #fff;border-radius:50%"></button>`).join("")}</div>`;
+    mostrarPanel(
+      `<b>🧍 MI PERSONAJE</b>${fila("Camisa", "ropa", COLS_PJ)}${fila("Pantalón", "pantalon", COLS_PJ)}${fila("Piel", "piel", PIELES)}${fila("Pelo", "pelo", PELOS)}<button data-a="seguir">✅ Listo</button>`,
+    );
+  };
+  const menuEmpresa = () => {
+    mostrarPanel(`<b>🏢 SOS EL JEFE DE ${EMP.nombre.toUpperCase()}</b>
+      <div>🚌 Buses trabajando: <b>${EMP.buses}</b> · 🏢 Nivel de la empresa: <b>${EMP.nivel}</b></div>
+      <div>💰 Ganás solo: <b>₡${porMinuto().toLocaleString("es-CR")} por minuto</b> (mientras estés en la ciudad)</div>
+      <button data-a="comprarBus">🚌 Comprar otro bus y contratar chofer · ₡${(40000 * EMP.buses).toLocaleString("es-CR")}</button>
+      <button data-a="subirNivel">🏢 Agrandar la empresa (más plata por bus) · ₡${(120000 * EMP.nivel).toLocaleString("es-CR")}</button>
+      <button data-a="seguir">Salir de la oficina</button>`);
+  };
+  const accionPanel = (a, b) => {
+    if (a == "seguir") cerrarPanel();
+    else if (a == "pj") menuPJ();
+    else if (a == "carretera") irCarretera();
+    else if (a.startsWith("c:")) {
+      const [, campo, c] = a.split(":");
+      PJ_COL[campo] = parseInt(c.slice(1), 16);
+      try {
+        localStorage.setItem("ciudadPJ", JSON.stringify(PJ_COL));
+      } catch (e) {}
+      rehacerPJ();
+      pj.visible = !P.dentro;
+    } else if (a == "comprarBus") {
+      if (pagar(40000 * EMP.buses)) {
+        EMP.buses++;
+        guardarEmp();
+        aviso("🚌 ¡Compraste otro bus y contrataste un chofer!");
+        menuEmpresa();
+      }
+    } else if (a == "subirNivel") {
+      if (pagar(120000 * EMP.nivel)) {
+        EMP.nivel++;
+        guardarEmp();
+        aviso("🏢 ¡Tu empresa creció!");
+        menuEmpresa();
+      }
+    }
+  };
+
+  // ===================== ENTRAR Y SALIR DEL MODO =====================
+  const irCarretera = (tipo) => {
+    salir();
+    if (tipo != null) $("bs").value = String(tipo);
+    $("zs").value = "0";
+    start();
+  };
+  const entrar = () => {
+    if (state == "play") state = "paused";
+    for (const k in keys) keys[k] = 0;
+    if (E.g1) E.g1.gain.value = E.g3.gain.value = E.g4.gain.value = 0;
+    $("ov").style.display = "none";
+    document.body.classList.add("ciudad");
+    CI.on = true;
+    // empezás en el plantel de la empresa
+    P.x = L.plantel.x;
+    P.z = L.plantel.z;
+    P.h = Math.PI;
+    P.dentro = null;
+    pj.visible = true;
+    aviso(
+      "🏙 ¡Bienvenido a la ciudad! Empezás en el plantel de tu empresa · 🪨 Misión: ir al CONCURSO ROCK BOUNCER (marca verde)",
+      5000,
+    );
+    if (!localStorage.getItem("ciudadPJ")) setTimeout(menuPJ, 600);
+  };
+  const salir = () => {
+    CI.on = false;
+    document.body.classList.remove("ciudad");
+    cerrarPanel();
+    if (CONS.fantasma) (CS.remove(CONS.fantasma), (CONS.fantasma = null), (CONS.on = false));
+  };
+  CI.entrar = entrar;
+  Object.assign(CI, {
+    paso: (dt) => tickCiudad(dt),
+    P,
+    L,
+    VEH,
+    EDIF,
+    POLI,
+    CAR,
+    RB,
+    CONSTR,
+    apretar,
+    K,
+    ARENA,
+  });
+  CI.salir = salir;
+  // el botón del menú
+  const btn = document.createElement("button");
+  btn.id = "ciuGo";
+  btn.textContent = "🏙 CIUDAD LIBRE";
+  $("go").after(btn);
+  btn.onclick = () => {
+    audio();
+    if (typeof save == "function") save();
+    entrar();
+  };
+
+  // ===================== CUADRO A CUADRO =====================
+  const _v = new T.Vector3(),
+    m4 = new T.Matrix4(),
+    q4 = new T.Quaternion(),
+    e4 = new T.Euler(),
+    s4 = new T.Vector3();
+  let reloj = 0,
+    guardarT = 0;
+  // empuja algo redondo (x, z, radio) fuera de las cajas; devuelve true si chocó
+  const empujar = (o, r) => {
+    let pego = false;
+    for (const c of colisiones) {
+      if (!c.on || (o.y || 0) > c.alto) continue;
+      const nx = Math.max(c.x0, Math.min(o.x, c.x1)),
+        nz = Math.max(c.z0, Math.min(o.z, c.z1)),
+        dx = o.x - nx,
+        dz = o.z - nz,
+        d = Math.hypot(dx, dz);
+      if (d < r) {
+        pego = true;
+        if (d > 0.001) {
+          o.x = nx + (dx / d) * r;
+          o.z = nz + (dz / d) * r;
+        } else o.x = c.x1 + r;
+      }
+    }
+    return pego;
+  };
+  const cerca = (l, d = 4) => l && Math.hypot(P.x - l.x, P.z - l.z) < d;
+  const tickCiudad = (dt) => {
+    reloj += dt;
+    const juega = !panel.dataset.abierto;
+    // ----- el personaje o el vehículo -----
+    const v = P.dentro;
+    if (juega && P.preso > 0) P.preso -= dt;
+    if (juega && !v && !P.enCasa) {
+      const corre = tecla("ShiftLeft", "ShiftRight"),
+        vel = (corre ? 10 : 5.5) * (P.hambre > 0 ? 1 : 0.6);
+      if (IZQ()) P.h += 2.6 * dt;
+      if (DER()) P.h -= 2.6 * dt;
+      let mov = ARR() ? 1 : ABA() ? -0.6 : 0;
+      P.x -= Math.sin(P.h) * mov * vel * dt;
+      P.z -= Math.cos(P.h) * mov * vel * dt;
+      if (pulso("Space") && P.y <= 0.01) P.vy = 6;
+      P.vy -= 18 * dt;
+      P.y = Math.max(0, P.y + P.vy * dt);
+      empujar(P, 0.5);
+      P.fase += dt * vel * 1.6 * Math.abs(mov);
+      caminar(pj, P.fase, Math.abs(mov));
+      const suelo = altura(P.x, P.z);
+      pj.position.set(P.x, Math.max(P.y, suelo) + 0.25, P.z);
+      pj.rotation.y = P.h;
+    } else if (P.enCasa) {
+      if (IZQ()) P.h += 2.6 * dt;
+      if (DER()) P.h -= 2.6 * dt;
+      const mov = ARR() ? 1 : ABA() ? -0.6 : 0;
+      P.x = Math.max(CASA_IN.x - 10, Math.min(CASA_IN.x + 10, P.x - Math.sin(P.h) * mov * 5 * dt));
+      P.z = Math.max(CASA_IN.z - 7, Math.min(CASA_IN.z + 7.5, P.z - Math.cos(P.h) * mov * 5 * dt));
+      P.fase += dt * 8 * Math.abs(mov);
+      caminar(pj, P.fase, Math.abs(mov));
+      pj.position.set(P.x, 0.1, P.z);
+      pj.rotation.y = P.h;
+    } else if (v && juega) {
+      const t = v.t;
+      const g = ARR() ? 1 : 0,
+        b = ABA() ? 1 : 0;
+      if (g) v.v += t.acc * dt;
+      if (b) v.v -= (v.v > 0 ? t.acc * 1.6 : t.acc * 0.6) * dt;
+      if (!g && !b) v.v *= Math.pow(0.6, dt);
+      v.v = Math.max(-t.max * 0.35, Math.min(t.max * (CAR.on && CAR.cuenta > 0 ? 0 : 1), v.v));
+      const giro = t.giro * Math.min(1, Math.abs(v.v) / 6) * Math.sign(v.v);
+      if (v.y < 0.3 + altura(v.x, v.z)) {
+        if (IZQ()) v.h += giro * dt;
+        if (DER()) v.h -= giro * dt;
+      }
+      v.x -= Math.sin(v.h) * v.v * dt;
+      v.z -= Math.cos(v.h) * v.v * dt;
+      if (empujar(v, t.r * 0.8) && Math.abs(v.v) > 4) {
+        aviso("💥 ¡Choque!", 800);
+        v.v *= -0.3;
+      }
+      // altura: piedras, rampas y saltos
+      const suelo = altura(v.x, v.z),
+        sAdel = altura(v.x - Math.sin(v.h) * 1.5, v.z - Math.cos(v.h) * 1.5),
+        sAtr = altura(v.x + Math.sin(v.h) * 1.5, v.z + Math.cos(v.h) * 1.5);
+      if (v.y <= suelo + 0.05) {
+        const subida = (sAdel - sAtr) / 3;
+        if (v.vy <= 0 && subida > 0.25 && v.v > 8) v.vy = subida * v.v * 0.9; // sale volando de la piedra o rampa
+        if (v.vy <= 0) {
+          if (v.spin) {
+            // aterrizó de una voltereta
+            const vueltas = Math.round(v.spin / (Math.PI * 2));
+            if (Math.abs(v.spin - vueltas * Math.PI * 2) < 0.9 && vueltas > 0) {
+              if (RB.on) RB.puntos += 150 * vueltas;
+              aviso(
+                `🤸 ¡${vueltas} voltereta${vueltas > 1 ? "s" : ""}!${RB.on ? " +" + 150 * vueltas + " puntos" : ""}`,
+                1500,
+              );
+            } else aviso("😵 ¡Caíste mal!", 1200);
+            v.spin = 0;
+          }
+          v.y = suelo;
+          v.vy = 0;
+          v.rx = Math.atan2(sAdel - sAtr, 3);
+        }
+      }
+      if (v.y > suelo + 0.05 || v.vy > 0) {
+        v.vy -= 20 * dt;
+        v.y += v.vy * dt;
+        if (v.y < suelo) v.y = suelo;
+        if (RB.on) {
+          RB.aire += dt;
+          RB.puntos += dt * 40;
+          RB.alto = Math.max(RB.alto, v.y);
+        }
+        if (tecla("KeyT", "TT")) v.spin += dt * 7;
+      }
+      v.g.position.set(v.x, v.y + 0.25, v.z);
+      v.g.rotation.set(-v.rx - v.spin, v.h, 0, "YXZ");
+      P.x = v.x;
+      P.z = v.z;
+      // a la carretera por la salida
+      if (v.x > SALIDA.x1 - 30 && Math.abs(v.z) < 10) {
+        aviso("🛣 ¡Saliste a la carretera!", 1500);
+        irCarretera(t.vc);
+        return;
+      }
+    }
+    // ----- hambre -----
+    if (juega) {
+      P.hambre = Math.max(0, P.hambre - dt * 0.35);
+      if (P.hambre == 0 && Math.floor(reloj) % 12 == 0 && reloj % 1 < dt)
+        aviso("🍗 ¡Tenés hambre! Comé en tu casa o en la tienda");
+    }
+    // ----- E: la acción según dónde estés -----
+    let txt = "";
+    if (!juega) txt = "";
+    else if (P.enCasa) {
+      const refri = Math.hypot(P.x - (CASA_IN.x - 9), P.z - (CASA_IN.z - 6)) < 3,
+        cama = Math.hypot(P.x - (CASA_IN.x + 8), P.z - (CASA_IN.z - 5)) < 3.5,
+        puerta = Math.hypot(P.x - CASA_IN.x, P.z - (CASA_IN.z + 7)) < 2.5;
+      txt = refri
+        ? "E: comer 🍗"
+        : cama
+          ? "E: dormir 🛏"
+          : puerta
+            ? "E: salir de la casa 🚪"
+            : "Tu casa · andá a la refri, la cama o la puerta";
+      if (pulso("KeyE")) {
+        if (refri) ((P.hambre = 100), aviso("😋 ¡Comiste rico! Hambre llena"));
+        else if (cama)
+          ((P.hambre = Math.min(100, P.hambre + 20)), aviso("😴 Dormiste una siesta… ¡qué rico!"));
+        else if (puerta) {
+          P.enCasa = false;
+          P.x = L.casa.x;
+          P.z = L.casa.z + 1.5;
+          P.h = Math.PI;
+        }
+      }
+    } else if (!v) {
+      const veh = VEH.find((q) => Math.hypot(q.x - P.x, q.z - P.z) < q.t.r + 1.6);
+      if (veh) txt = `E: subirte al ${veh.t.n}`;
+      else if (cerca(L.casa)) txt = L.casa.txt;
+      else if (cerca(L.oficina)) txt = L.oficina.txt;
+      else if (cerca(L.tienda)) txt = L.tienda.txt;
+      else if (cerca(L.comidas)) txt = L.comidas.txt;
+      else if (cerca(L.banco, 5)) txt = L.banco.txt;
+      else if (cerca(L.rock, 6)) txt = "Subite al crawler verde y apretá E aquí para el concurso";
+      else if (cerca(L.carrera, 6)) txt = "Subite a un vehículo para la carrera";
+      if (pulso("KeyE")) {
+        if (veh) subirse(veh);
+        else if (cerca(L.casa)) {
+          P.enCasa = true;
+          P.x = CASA_IN.x;
+          P.z = CASA_IN.z + 6;
+          P.h = 0;
+          aviso("🏠 Estás en tu casa", 1500);
+        } else if (cerca(L.oficina)) menuEmpresa();
+        else if (cerca(L.comidas) || cerca(L.tienda)) {
+          if (P.hambre >= 99) aviso("😊 No tenés hambre");
+          else if (pagar(1500)) ((P.hambre = 100), aviso("🍔 Compraste comida · ¡qué rico! −₡1 500"));
+        }
+      }
+      // mantener E: asaltar
+      const lugar = cerca(L.banco, 5) ? "banco" : cerca(L.tienda) ? "tienda" : null;
+      if (lugar && tecla("KeyE") && !pulsos.KeyE) {
+        if (asalto.lugar != lugar) asalto.t = 0;
+        asalto.lugar = lugar;
+        asalto.t += dt;
+        if (asalto.t >= 0)
+          txt = `💰 Asaltando… ${Math.min(100, Math.round((asalto.t / (lugar == "banco" ? 5 : 2.5)) * 100))}%`;
+        if (asalto.t > (lugar == "banco" ? 5 : 2.5)) {
+          const botin = lugar == "banco" ? 60000 : 12000;
+          ganar(botin);
+          asalto.t = -999;
+          buscado(
+            lugar == "banco" ? 4 : 2,
+            `💰 ¡Asaltaste ${lugar == "banco" ? "el BANCO" : "la tienda"}! +₡${botin.toLocaleString("es-CR")}`,
+          );
+        }
+      } else if (!tecla("KeyE")) asalto.t = 0;
+    } else {
+      txt = `${v.t.n} · E: bajarte`;
+      if (cerca(L.carrera, 8) && !CAR.on) txt = "E: empezar la CARRERA 🏁";
+      if (cerca(L.rock, 8) && !RB.on)
+        txt = v.t.crawler
+          ? "E: ¡empezar el CONCURSO ROCK BOUNCER! 🪨"
+          : "El concurso es con el crawler verde";
+      if (cerca(L.oficina, 6)) txt += " · bajate para entrar a la oficina";
+      if (pulso("KeyE")) {
+        if (cerca(L.carrera, 8) && !CAR.on) empezarCarrera();
+        else if (cerca(L.rock, 8) && !RB.on && v.t.crawler) empezarRB();
+        else bajarse();
+      }
+    }
+    // ----- F: fuego -----
+    if (juega && pulso("KeyF") && !P.enCasa) {
+      const e = EDIF.find(
+        (q) =>
+          !q.noQuemar &&
+          !q.caido &&
+          q.fuego < 0 &&
+          Math.max(Math.abs(P.x - q.x) - q.w / 2, Math.abs(P.z - q.z) - q.d / 2) < 6,
+      );
+      if (e) quemar(e);
+      else aviso("🔥 Acercate a un edificio para prenderle fuego", 1500);
+    }
+    // ----- B: construir -----
+    if (juega && pulso("KeyB") && !P.enCasa) {
+      CONS.on = !CONS.on;
+      if (CONS.on) {
+        elegirPieza(CONS.k);
+        aviso("🏗 Modo construir: 1 pared · 2 casita · 3 rampa · 4 torre · R girar · E poner · B salir", 4000);
+      } else if (CONS.fantasma) (CS.remove(CONS.fantasma), (CONS.fantasma = null));
+    }
+    if (CONS.on && CONS.fantasma) {
+      ["Digit1", "Digit2", "Digit3", "Digit4"].forEach((d, k) => pulso(d) && elegirPieza(k));
+      if (pulso("KeyR")) CONS.ry = (CONS.ry || 0) + Math.PI / 2;
+      const p = PIEZAS[CONS.k],
+        x = P.x - Math.sin(P.h) * 9,
+        z = P.z - Math.cos(P.h) * 9,
+        ry = P.h + (CONS.ry || 0);
+      CONS.fantasma.position.set(x, 0.25, z);
+      CONS.fantasma.rotation.y = ry;
+      txt = `🏗 ${p.n} · ₡${p.costo.toLocaleString("es-CR")} · E poner · 1-4 cambiar · R girar · B salir`;
+      if (!P.dentro && K.KeyE && !CONS.puso) {
+        CONS.puso = true;
+        if (pagar(p.costo)) {
+          const g = hacerPieza(p);
+          g.position.set(x, 0.25, z);
+          g.rotation.y = ry;
+          CS.add(g);
+          const c = { tipo: p.tipo, x, z, ry, g };
+          CONSTR.push(c);
+          if (p.tipo != "rampa") {
+            const girado = Math.abs(Math.sin(ry)) > 0.7;
+            c.col = tapa(x, z, girado ? p.d : p.w, girado ? p.w : p.d, p.h);
+          }
+          aviso(`🏗 Pusiste: ${p.n}`, 1200);
+        }
+      }
+      if (!K.KeyE) CONS.puso = false;
+    }
+    // ----- empresa: ganás plata sola -----
+    empT += dt;
+    if (empT >= 60) {
+      empT = 0;
+      ganar(porMinuto());
+      aviso(`🏢 Tu empresa ganó ₡${porMinuto().toLocaleString("es-CR")} este minuto`, 2000);
+    }
+    // ----- tráfico -----
+    for (const c of TRAF) {
+      if (c.hit > 0) {
+        c.hit -= dt;
+        c.vy -= 20 * dt;
+        c.y = Math.max(0, c.y + c.vy * dt);
+        c.g.rotation.z += dt * 5;
+        c.g.position.set(c.x, c.y + 0.25, c.z);
+        if (c.hit <= 0) ((c.g.rotation.z = 0), (c.y = 0));
+        continue;
+      }
+      // frena si hay alguien adelante (así se arma la presa)
+      let libre = 99;
+      const mira = (ox, oz) => {
+        const fx = (ox - c.x) * c.dx + (oz - c.z) * c.dz,
+          lado = Math.abs((ox - c.x) * c.dz - (oz - c.z) * c.dx);
+        if (fx > 0 && lado < 2.2) libre = Math.min(libre, fx);
+      };
+      for (const o of TRAF) if (o != c) mira(o.x, o.z);
+      for (const o of VEH) mira(o.x, o.z);
+      if (!v) mira(P.x, P.z);
+      POLI.forEach((p) => mira(p.x, p.z));
+      const maxV = c.presa ? (Math.sin(reloj * 0.4 + c.x * 0.1) > 0.3 ? 3 : 0) : c.max;
+      const quiere = libre < 7 ? 0 : libre < 14 ? maxV * 0.4 : maxV;
+      c.v += (quiere - c.v) * Math.min(1, dt * 2.5);
+      c.x += c.dx * c.v * dt;
+      c.z += c.dz * c.v * dt;
+      if (c.presa) {
+        if (c.x < SALIDA.x0 + 8) c.x = SALIDA.x1 - 10;
+        if (c.x > SALIDA.x1 - 5) c.x = SALIDA.x0 + 12;
+      } else {
+        // en las esquinas a veces dobla
+        const sobre = c.dx != 0 ? c.x : c.z;
+        const esquina = CALLES.find((k) => Math.abs(sobre - k) < c.v * dt + 0.01);
+        if (esquina != null && Math.random() < 0.35 && !c.giro) {
+          c.giro = 1;
+          const nd = Math.random() < 0.5 ? 1 : -1;
+          if (c.dx != 0) {
+            const calle = c.z - -c.dx * 3.5;
+            c.x = esquina - nd * 3.5;
+            c.dx = 0;
+            c.dz = nd;
+            c.z = calle;
+          } else {
+            const calle = c.x + c.dz * 3.5;
+            c.z = esquina + nd * 3.5;
+            c.dz = 0;
+            c.dx = nd;
+            c.x = calle;
+          }
+        } else if (esquina == null) c.giro = 0;
+        // vuelve a entrar por el otro lado
+        if (c.x > 255) c.x = -255;
+        if (c.x < -255) c.x = 255;
+        if (c.z > 255) c.z = -255;
+        if (c.z < -255) c.z = 255;
+      }
+      c.g.position.set(c.x, 0.25, c.z);
+      c.g.rotation.y = Math.atan2(-c.dx, -c.dz);
+      // si lo chocás fuerte, sale volando
+      if (v && Math.hypot(v.x - c.x, v.z - c.z) < v.t.r + 1.6 && Math.abs(v.v) > 8) {
+        c.hit = 1.5;
+        c.vy = Math.abs(v.v) * 0.5;
+        v.v *= 0.6;
+        aviso("💥 ¡Chocaste un carro!", 900);
+      }
+    }
+    // ----- gente -----
+    GENTE.forEach((p) => {
+      p.a += p.v * dt * 10;
+      const x = p.cx + Math.cos(p.a) * 34.5,
+        z = p.cz + Math.sin(p.a) * 34.5;
+      const cx = Math.max(p.cx - 34.5, Math.min(p.cx + 34.5, x)),
+        cz = Math.max(p.cz - 34.5, Math.min(p.cz + 34.5, z));
+      p.g.rotation.y = Math.atan2(cx - p.g.position.x, cz - p.g.position.z);
+      p.g.position.set(cx, 0.25, cz);
+      p.fase += dt * 8;
+      caminar(p.g, p.fase, 1);
+    });
+    // ----- policía -----
+    if (P.estrellas == 0 && POLI.length) {
+      POLI.forEach((p) => CS.remove(p.g));
+      POLI.length = 0;
+    }
+    if (P.estrellas > 0 && juega) {
+      while (POLI.length < Math.min(5, P.estrellas)) ponerPoli();
+      let alguna = false;
+      POLI.forEach((p) => {
+        const dx = P.x - p.x,
+          dz = P.z - p.z,
+          d = Math.hypot(dx, dz);
+        if (d < 70) alguna = true;
+        const ang = Math.atan2(-dx, -dz);
+        let dif = ang - p.h;
+        while (dif > Math.PI) dif -= Math.PI * 2;
+        while (dif < -Math.PI) dif += Math.PI * 2;
+        p.h += Math.max(-2, Math.min(2, dif * 3)) * dt;
+        p.v = Math.min(d < 18 ? Math.max(0, (d - 3) * 1.6) : 26 + P.estrellas * 2, p.v + 14 * dt); // frena al llegar
+        p.x -= Math.sin(p.h) * p.v * dt;
+        p.z -= Math.cos(p.h) * p.v * dt;
+        if (empujar(p, 1.8)) {
+          p.v *= 0.5;
+          p.trabado = (p.trabado || 0) + dt;
+        } else p.trabado = 0;
+        // si se trabó en un edificio, aparece en la calle más cerca de vos
+        if (p.trabado > 1) {
+          const cx = CALLES.reduce((a, b) => (Math.abs(b - P.x) < Math.abs(a - P.x) ? b : a)),
+            cz = CALLES.reduce((a, b) => (Math.abs(b - P.z) < Math.abs(a - P.z) ? b : a));
+          if (Math.abs(cx - P.x) < Math.abs(cz - P.z))
+            ((p.x = cx), (p.z = P.z + (Math.random() < 0.5 ? -30 : 30)));
+          else ((p.z = cz), (p.x = P.x + (Math.random() < 0.5 ? -30 : 30)));
+          p.trabado = 0;
+          p.v = 10;
+        }
+        p.g.position.set(p.x, 0.25, p.z);
+        p.g.rotation.y = p.h;
+        const prende = Math.floor(reloj * 6) % 2;
+        p.g.userData.luces.forEach((l, k) => (l.visible = (k + prende) % 2 == 0));
+        const quieto = v ? Math.abs(v.v) < 4 : true;
+        if (d < (v ? 7 : 5.5) && quieto) p.cerca += dt;
+        else p.cerca = Math.max(0, p.cerca - dt);
+        if (p.cerca > 1.5) arrestar();
+      });
+      // las estrellas bajan si te escondés
+      if (!alguna) {
+        P.estrT += dt;
+        if (P.estrT > 20) {
+          P.estrT = 0;
+          P.estrellas--;
+          aviso(
+            P.estrellas
+              ? `😮‍💨 Te perdieron un poco: ${"⭐".repeat(P.estrellas)}`
+              : "😎 ¡Te escapaste de la policía!",
+          );
+          if (POLI.length > P.estrellas) CS.remove(POLI.pop().g);
+        }
+      } else P.estrT = 0;
+    }
+    estr.textContent = P.estrellas ? "⭐".repeat(P.estrellas) : "";
+    // ----- edificios quemándose y cayéndose -----
+    EDIF.forEach((e) => {
+      if (e.fuego < 0) return;
+      if (juega) e.fuego += dt;
+      const t = e.fuego,
+        n = e.pisos.length;
+      // el fuego sube piso por piso y los pone negros
+      e.pisos.forEach((p, k) => {
+        const neg = Math.max(0, Math.min(1, (t - k * 1.5) / 8));
+        if (p.m.material.color && !p.cOrig) ((p.cOrig = p.m.material.color.clone()), (p.vOrig = 0x9ec6e0));
+        p.m.material.color.copy(p.cOrig).lerp(_negro, neg * 0.9);
+        p.v.forEach((w) =>
+          w.material.color.setHex(
+            neg > 0.2 ? (Math.floor(reloj * 8 + k) % 2 ? 0xff6d00 : 0xffab40) : 0x9ec6e0,
+          ),
+        );
+      });
+      // llegan los bomberos
+      if (t > 8 && !BOMB.e) {
+        BOMB.e = e;
+        BOMB.t = 0;
+        BOMB.g.visible = true;
+        aviso("🚒 ¡Llegaron los bomberos!", 1800);
+      }
+      // se derrumba: cada piso se cae de arriba para abajo
+      const DERR = 26;
+      if (t > DERR) {
+        const caidos = Math.min(n, Math.floor((t - DERR) / 0.9) + 1);
+        for (let k = n - 1; k >= n - caidos; k--) {
+          const p = e.pisos[k];
+          if (!p.cae) {
+            p.cae = { t: 0, rz: R(-0.4, 0.4), vy: 0 };
+            escombros(e.x, k * 3.4 + 2, e.z, e.w, e.d, 14);
+            if (Math.hypot(P.x - e.x, P.z - e.z) < 120) CI.temblor = 0.6;
+          }
+          p.cae.t += dt;
+          p.cae.vy -= 20 * dt;
+          p.g.position.y = Math.max(-3.4 * (k + 1), p.g.position.y + p.cae.vy * dt);
+          p.g.rotation.z = p.cae.rz * Math.min(1, p.cae.t);
+        }
+        if (caidos >= n && !e.caido) {
+          e.caido = 1;
+          e.col.on = false;
+          // queda un montón de escombros
+          for (let k = 0; k < 6; k++)
+            caja(
+              CS,
+              R(3, 8),
+              R(1, 3),
+              R(3, 8),
+              0x5d5752,
+              e.x + R(-e.w / 3, e.w / 3),
+              0.8,
+              e.z + R(-e.d / 3, e.d / 3),
+            ).rotation.y = R(0, 3);
+          aviso("🏚 ¡El edificio se derrumbó!", 2000);
+        }
+      }
+      if (t > DERR + n * 0.9 + 14) {
+        e.fuego = -2; // ya terminó
+        LLAMAS.forEach((l) => l.e == e && ((l.e = null), (l.s.material.opacity = 0)));
+        HUMOS.forEach((h) => h.e == e && ((h.e = null), (h.s.material.opacity = 0)));
+        if (BOMB.e == e) ((BOMB.e = null), (BOMB.g.visible = false));
+      }
+    });
+    LLAMAS.forEach((l) => {
+      if (!l.e) return;
+      const e = l.e,
+        t = e.fuego,
+        sube = Math.min(e.pisos.length, 1 + t / 1.5),
+        k = l.piso % Math.ceil(sube),
+        fuerza = Math.min(1, t / 5) * (e.caido ? 0.5 : 1);
+      l.f += dt * 9;
+      const y = e.caido ? 1.5 : k * 3.4 + 2;
+      l.s.position.set(e.x + l.dx, y + Math.sin(l.f) * 0.3, e.z + l.dz);
+      l.s.scale.set(3 * fuerza + 1, (4 + Math.sin(l.f) * 1.2) * fuerza + 1, 1);
+      l.s.material.opacity = 0.95 * fuerza;
+    });
+    HUMOS.forEach((h) => {
+      if (!h.e) return;
+      const e = h.e;
+      h.t = (h.t + dt * 0.25) % 1;
+      h.s.position.set(e.x + h.t * 10, e.alto * (e.caido ? 0.2 : 1) + h.t * 40, e.z);
+      h.s.scale.setScalar(6 + h.t * 26);
+      h.s.material.opacity = 0.75 * (1 - h.t) * Math.min(1, e.fuego / 3);
+    });
+    if (BOMB.e) {
+      const e = BOMB.e;
+      BOMB.t += dt;
+      const k = Math.min(1, BOMB.t / 4);
+      BOMB.g.position.set(e.x + e.w / 2 + 10, 0.25, e.z + e.d / 2 + 8 + (1 - k) * 120);
+    }
+    let ne = 0;
+    ESC.forEach((p) => {
+      if (p.y < -50) return;
+      if (!p.quieto) {
+        p.vy -= 20 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.rx += dt * 3;
+        if (p.y < p.s / 2)
+          ((p.y = p.s / 2), (p.quieto = Math.abs(p.vy) < 3), (p.vy *= -0.3), (p.vx *= 0.5), (p.vz *= 0.5));
+      }
+      m4.compose(
+        _v.set(p.x, p.y, p.z),
+        q4.setFromEuler(e4.set(p.rx, p.rx * 0.7, 0)),
+        s4.set(p.s, p.s * 0.6, p.s),
+      );
+      escMesh.setMatrixAt(ne++, m4);
+    });
+    escMesh.count = ne;
+    escMesh.instanceMatrix.needsUpdate = true;
+    // ----- carrera -----
+    if (CAR.on) {
+      if (CAR.cuenta > 0) {
+        const antes = Math.ceil(CAR.cuenta);
+        CAR.cuenta -= dt;
+        if (Math.ceil(CAR.cuenta) != antes)
+          aviso(CAR.cuenta > 0 ? `🏁 ${Math.ceil(CAR.cuenta)}…` : "🏁 ¡YA!", 900);
+      } else {
+        CAR.t += dt;
+        const p = PUNTOS[CAR.i];
+        p.m.rotation.y += dt * 2;
+        if (Math.hypot(P.x - p.x, P.z - p.z) < 8) {
+          p.m.visible = false;
+          CAR.i++;
+          if (CAR.i >= PUNTOS.length) {
+            const lugar = 1 + CAR.rivales.filter((r) => r.fin).length,
+              premio = [0, 50000, 25000, 10000, 3000][lugar];
+            ganar(premio);
+            aviso(
+              `🏁 ¡LLEGASTE ${lugar}°! Tiempo ${CAR.t.toFixed(1)} s · +₡${premio.toLocaleString("es-CR")}`,
+              4500,
+            );
+            CAR.on = false;
+            CAR.rivales.forEach((r) => CS.remove(r.g));
+            CAR.rivales = [];
+          } else PUNTOS[CAR.i].m.visible = true;
+        }
+        CAR.rivales.forEach((r) => {
+          if (r.fin) return;
+          const q = PUNTOS[r.i],
+            dx = q.x - r.x,
+            dz = q.z - r.z,
+            d = Math.hypot(dx, dz);
+          r.v = Math.min(r.max, r.v + 10 * dt);
+          r.x += (dx / d) * r.v * dt;
+          r.z += (dz / d) * r.v * dt;
+          r.g.position.set(r.x, 0.25, r.z);
+          r.g.rotation.y = Math.atan2(-dx, -dz);
+          if (d < 6) {
+            r.i++;
+            if (r.i >= PUNTOS.length) r.fin = 1;
+          }
+        });
+      }
+    }
+    // ----- rock bouncer -----
+    if (RB.on) {
+      RB.t -= dt;
+      txt = `🪨 ROCK BOUNCER · ⏱ ${Math.max(0, Math.ceil(RB.t))} s · ⭐ ${Math.round(RB.puntos)} puntos · T voltereta en el aire`;
+      if (v && Math.abs(v.x - ARENA.x) < 56 && Math.abs(v.z - ARENA.z) < 60)
+        RB.puntos += dt * Math.max(0, v.y - 1) * 6; // subir piedras da puntos
+      if (RB.t <= 0) {
+        RB.on = false;
+        RB.hecho = true;
+        const total = Math.round(RB.puntos),
+          premio = Math.min(80000, total * 40),
+          nota = total > 1200 ? "🥇 ¡CAMPEÓN!" : total > 600 ? "🥈 ¡Muy bien!" : "🥉 ¡Buen intento!";
+        ganar(premio);
+        aviso(`🪨 Fin del concurso · ${total} puntos · ${nota} · +₡${premio.toLocaleString("es-CR")}`, 5000);
+      }
+    }
+    if (!txt && !RB.hecho && !P.enCasa)
+      txt = "🪨 Misión: ir al CONCURSO ROCK BOUNCER (en la arena de piedras, marca verde)";
+    ayuda.textContent = txt;
+    // ----- panel de arriba -----
+    const w = plata();
+    info.innerHTML = `🧍 ${v ? v.t.n : P.enCasa ? "En tu casa" : "A pie"}<br>₡ ${w == Infinity ? "∞" : w.toLocaleString("es-CR")}<br>🍗 Hambre ${Math.round(P.hambre)}%<br>🏢 Empresa: ${EMP.buses} bus${EMP.buses > 1 ? "es" : ""} · ₡${porMinuto().toLocaleString("es-CR")}/min`;
+    // ----- guardar la plata de vez en cuando -----
+    guardarT += dt;
+    if (guardarT > 10 && typeof save == "function") ((guardarT = 0), save());
+    // ----- mensaje -----
+    if (avisoT > 0 && (avisoT -= dt) <= 0) $c("msg").style.opacity = 0;
+    // ----- cámara -----
+    const o = v || P,
+      dist = v ? 9 + v.t.r * 1.2 : 6,
+      alto = v ? 4 + v.t.r * 0.5 : 3,
+      h = o.h;
+    _v.set(o.x + Math.sin(h) * dist, (o.y || 0) + alto, o.z + Math.cos(h) * dist);
+    if (P.enCasa)
+      _v.set(
+        Math.max(CASA_IN.x - 10, Math.min(CASA_IN.x + 10, P.x + Math.sin(P.h) * 4)),
+        3.4,
+        Math.max(CASA_IN.z - 7, Math.min(CASA_IN.z + 7.5, P.z + Math.cos(P.h) * 4)),
+      );
+    // que la cámara no se meta dentro de un edificio: se acerca a vos si hay algo en medio
+    if (!P.enCasa) {
+      const ox = o.x,
+        oz = o.z;
+      for (let k = 1; k <= 8; k++) {
+        const f = k / 8,
+          px = ox + (_v.x - ox) * f,
+          pz = oz + (_v.z - oz) * f;
+        if (
+          colisiones.some(
+            (c) =>
+              c.on && c.alto > 2 && px > c.x0 - 0.5 && px < c.x1 + 0.5 && pz > c.z0 - 0.5 && pz < c.z1 + 0.5,
+          )
+        ) {
+          const g = Math.max(0.15, (k - 1) / 8);
+          _v.x = ox + (_v.x - ox) * g;
+          _v.z = oz + (_v.z - oz) * g;
+          _v.y += (1 - g) * 3;
+          break;
+        }
+      }
+    }
+    CC.position.lerp(_v, Math.min(1, dt * 6));
+    if (CI.temblor > 0) {
+      CI.temblor -= dt;
+      CC.position.x += R(-0.3, 0.3) * CI.temblor;
+      CC.position.y += R(-0.3, 0.3) * CI.temblor;
+    }
+    CC.lookAt(o.x, (o.y || 0) + 1.5, o.z);
+    sol.position.set(CC.position.x + 120, 200, CC.position.z + 80);
+  };
+  const _negro = new T.Color(0x151515);
+
+  // el bucle: si estás en la ciudad, se actualiza y se dibuja la ciudad en vez de la carretera
+  let ultimo = performance.now();
+  const loopAntes = loop;
+  loop = function (n) {
+    if (!CI.on) {
+      ultimo = n;
+      return loopAntes(n);
+    }
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.05, Math.max(0, (n - ultimo) / 1000));
+    ultimo = n;
+    try {
+      tickCiudad(dt);
+      // la ciudad es plana: sin las curvas y lomas que la carretera dibuja en la tarjeta de video
+      const bw = BEND.w,
+        cw = CURVA.w,
+        ex = rd.toneMappingExposure;
+      BEND.w = CURVA.w = 0;
+      rd.toneMappingExposure = 0.72;
+      rd.render(CS, CC);
+      BEND.w = bw;
+      CURVA.w = cw;
+      rd.toneMappingExposure = ex;
+    } catch (e) {
+      console.error(e);
+    }
+  };
+})();
