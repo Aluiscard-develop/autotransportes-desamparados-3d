@@ -96,19 +96,53 @@
     colisiones.push(c);
     return c;
   };
-  const persona = (ropa, piel = 0xf1c27d, pelo = 0x3e2723, pantalon = 0x263238) => {
+  // vestimentas: casual · elegante (saco y corbata) · gala (esmoquin, corbatín y sombrero de copa)
+  // · vestido · chofer (uniforme con gorra) · deportivo (sudadera con rayas y gorra)
+  const persona = (ropa, piel = 0xf1c27d, pelo = 0x3e2723, pantalon = 0x263238, traje = "casual") => {
+    if (traje == "elegante" || traje == "gala") pantalon = ropa;
+    if (traje == "chofer") ((ropa = 0x90caf9), (pantalon = 0x1a237e));
     const g = new T.Group(),
       cuerpo = caja(g, 0.6, 0.8, 0.34, ropa, 0, 1.15, 0);
     caja(g, 0.42, 0.42, 0.42, piel, 0, 1.8, 0);
     caja(g, 0.46, 0.14, 0.46, pelo, 0, 2.05, 0);
+    if (traje == "elegante" || traje == "gala") {
+      caja(g, 0.2, 0.62, 0.02, 0xffffff, 0, 1.24, -0.18); // camisa blanca
+      if (traje == "elegante")
+        caja(g, 0.08, 0.5, 0.03, 0xc62828, 0, 1.2, -0.2); // corbata
+      else {
+        caja(g, 0.2, 0.08, 0.04, 0x111111, 0, 1.5, -0.2); // corbatín
+        caja(g, 0.5, 0.05, 0.5, 0x111111, 0, 2.12, 0); // sombrero de copa
+        caja(g, 0.34, 0.4, 0.34, 0x111111, 0, 2.34, 0);
+      }
+      [-1, 1].forEach((s) => caja(g, 0.05, 0.4, 0.02, 0xffd54f, s * 0.22, 1.3, -0.18)); // botones dorados del saco
+    } else if (traje == "vestido") {
+      const falda = new T.Mesh(compartir(new T.CylinderGeometry(0.32, 0.55, 0.75, 12)), mat(ropa));
+      falda.position.y = 0.55;
+      g.add(falda);
+      caja(g, 0.62, 0.08, 0.36, 0xffffff, 0, 0.92, 0); // cinturón
+      caja(g, 0.5, 0.3, 0.5, pelo, 0, 1.75, 0.12); // pelo largo
+    } else if (traje == "chofer") {
+      caja(g, 0.5, 0.12, 0.5, 0x1a237e, 0, 2.08, 0); // gorra
+      caja(g, 0.46, 0.04, 0.22, 0x111111, 0, 2.03, -0.3); // visera
+      caja(g, 0.12, 0.1, 0.02, 0xffd54f, 0.16, 1.35, -0.18); // placa de la empresa
+      caja(g, 0.06, 0.5, 0.03, 0x1a237e, 0, 1.2, -0.18);
+    } else if (traje == "deportivo") {
+      caja(g, 0.48, 0.1, 0.48, ropa, 0, 2.1, 0);
+      caja(g, 0.4, 0.04, 0.2, ropa, 0, 2.08, 0.32); // gorra para atrás
+    }
     const pieI = new T.Group(),
       pieD = new T.Group(),
       brI = new T.Group(),
       brD = new T.Group();
     caja(pieI, 0.22, 0.75, 0.24, pantalon, 0, -0.37, 0);
     caja(pieD, 0.22, 0.75, 0.24, pantalon, 0, -0.37, 0);
-    caja(brI, 0.18, 0.7, 0.2, ropa, 0, -0.33, 0);
-    caja(brD, 0.18, 0.7, 0.2, ropa, 0, -0.33, 0);
+    caja(brI, 0.18, 0.7, 0.2, traje == "vestido" ? piel : ropa, 0, -0.33, 0);
+    caja(brD, 0.18, 0.7, 0.2, traje == "vestido" ? piel : ropa, 0, -0.33, 0);
+    if (traje == "deportivo")
+      [pieI, pieD, brI, brD].forEach((p) => caja(p, 0.03, 0.66, 0.21, 0xffffff, 0.1, -0.33, 0)); // rayas blancas
+    if (traje == "vestido") [pieI, pieD].forEach((p) => (p.children[0].material = mat(piel)));
+    caja(pieI, 0.24, 0.12, 0.34, 0x111111, 0, -0.74, -0.05); // zapatos
+    caja(pieD, 0.24, 0.12, 0.34, 0x111111, 0, -0.74, -0.05);
     pieI.position.set(-0.15, 0.75, 0);
     pieD.position.set(0.15, 0.75, 0);
     brI.position.set(-0.42, 1.52, 0);
@@ -180,17 +214,43 @@
     CS.add(m);
     return m;
   };
-  // (0,0) plantel de la empresa: patio, oficina y buses
+  // (0,0) plantel de la empresa: muro alrededor, un portón que se abre solo y adentro todos los buses
+  const PORTON = { x: CUADRA(0), z: CUADRA(0) + 33, abre: 0, hojas: [] };
   {
     const x = CUADRA(0),
       z = CUADRA(0);
     caja(CS, 64, 0.05, 64, 0x4a4a4a, x, 0.27, z);
-    const of = edificio(x - 22, z - 22, 18, 14, 2, 0xfafafa, "🚌 OFICINA · MI EMPRESA");
+    // muro (con el hueco del portón adelante)
+    const muro = (mx, mz, w, d) => {
+      caja(CS, w, 3.2, d, 0xd7ccc8, mx, 1.6, mz);
+      caja(CS, w + 0.1, 0.25, d + 0.1, 0xa1887f, mx, 3.3, mz);
+      tapa(mx, mz, w, d, 3.2);
+    };
+    muro(x, z - 32.5, 65, 0.6);
+    muro(x - 32.5, z, 0.6, 65);
+    muro(x + 32.5, z, 0.6, 65);
+    muro(x - 20.5, z + 32.5, 24, 0.6);
+    muro(x + 20.5, z + 32.5, 24, 0.6);
+    // las columnas y el rótulo encima del portón
+    [-8.8, 8.8].forEach((dx) => caja(CS, 1.2, 6.5, 1.2, 0x8d6e63, x + dx, 3.25, z + 32.5));
+    caja(CS, 18.8, 1.6, 0.8, 0x0d47a1, x, 6.9, z + 32.5);
+    cartel(CS, "PLANTEL · AUTOTRANSPORTES DESAMPARADOS", 17, 1.4, "#0d47a1", "#ffffff", x, 6.9, z + 32.95);
+    // dos hojas de portón de barrotes que se corren a los lados
+    [-1, 1].forEach((s_) => {
+      const h = new T.Group();
+      caja(h, 8, 0.25, 0.15, 0x37474f, 0, 2.8, 0);
+      caja(h, 8, 0.25, 0.15, 0x37474f, 0, 0.4, 0);
+      for (let k = -3.8; k <= 3.8; k += 0.55) caja(h, 0.1, 2.6, 0.1, 0x455a64, k, 1.6, 0);
+      h.position.set(x + s_ * 4, 0.25, z + 32.5);
+      CS.add(h);
+      PORTON.hojas.push({ h, s: s_ });
+    });
+    PORTON.col = tapa(x, z + 32.5, 16, 0.6, 3);
+    const of = edificio(x - 22, z - 24, 18, 14, 2, 0xfafafa, "🚌 OFICINA · MI EMPRESA");
     of.noQuemar = true;
-    L.oficina = { x: x - 22, z: z - 13.5, txt: "E: entrar a la oficina de tu empresa" };
+    L.oficina = { x: x - 22, z: z - 15.5, txt: "E: entrar a la oficina de tu empresa" };
     marcador(L.oficina.x, L.oficina.z, 0x2196f3);
-    L.plantel = { x: x + 4, z: z + 10 };
-    cartel(CS, "PLANTEL · AUTOTRANSPORTES DESAMPARADOS", 30, 2.4, "#0d47a1", "#ffffff", x, 3, z + 33.2);
+    L.plantel = { x: x + 2, z: z + 24 };
   }
   // (1,0) mi casa
   {
@@ -454,6 +514,49 @@
       [-1, 1].forEach((x) => [-1.3, 1.3].forEach((z) => rueda(g, 0.85, x * 1.35, 0.85, z, 0x222222)));
       return g;
     },
+    muscle(c = 0x1d4fb3) {
+      const g = new T.Group(),
+        CR = { metalness: 0.9, roughness: 0.2 },
+        P_ = { metalness: 0.6, roughness: 0.25 };
+      caja(g, 2.1, 0.75, 4.8, c, 0, 0.85, 0, P_); // carrocería larga
+      caja(g, 1.8, 0.6, 1.9, c, 0, 1.5, 0.5, P_); // cabina
+      caja(g, 1.82, 0.5, 1.7, 0x1c2430, 0, 1.52, 0.5, { roughness: 0.08 }); // vidrios
+      [-0.35, 0.35].forEach((x) => caja(g, 0.28, 0.02, 4.8, 0xf2f2f2, x, 1.235, 0)); // rayas blancas
+      [-0.35, 0.35].forEach((x) => caja(g, 0.28, 0.02, 1.9, 0xf2f2f2, x, 1.81, 0.5));
+      caja(g, 0.9, 0.35, 1.1, 0xc0c0c0, 0, 1.4, -1.3, CR); // compresor (blower)
+      [-0.25, 0.25].forEach((x) => caja(g, 0.18, 0.1, 0.18, 0x888888, x, 1.62, -1.35, CR));
+      [-0.3, 0, 0.3].forEach((x) => cilindro(g, 0.12, 0.35, 0xd32f2f, x, 1.8, -1.2, { emissive: 0x550000 })); // tomas rojas
+      caja(g, 2.2, 0.22, 0.25, 0xd0d0d0, 0, 0.6, -2.45, CR); // bómper
+      caja(g, 1.6, 0.3, 0.05, 0x111111, 0, 0.9, -2.41); // parrilla
+      [-0.65, 0.65].forEach((x) =>
+        caja(g, 0.35, 0.35, 0.05, 0xfff3c0, x, 0.92, -2.42, { emissive: 0xfff3c0, emissiveIntensity: 0.5 }),
+      );
+      rueda(g, 0.36, -0.98, 0.36, -1.5);
+      rueda(g, 0.36, 0.98, 0.36, -1.5);
+      [-1, 1].forEach((x) => {
+        const r = rueda(g, 0.55, x * 1.05, 0.55, 1.55); // llantas de atrás grandotas
+        r.scale.set(1, 1.5, 1);
+        cilindro(g, 0.3, 0.6, 0xd0d0d0, x * 1.32, 0.55, 1.55, CR).rotation.z = Math.PI / 2;
+      });
+      return g;
+    },
+    monociclo() {
+      const g = new T.Group(),
+        N = 0x1b1b1b,
+        NAR = 0xff7a00;
+      const r = rueda(g, 0.55, 0, 0.55, 0, 0x151515);
+      r.scale.set(1, 0.42, 1); // la llanta, angosta y vertical
+      caja(g, 0.42, 1.0, 1.2, N, 0, 0.75, 0, { roughness: 0.4 }); // carcasa
+      [-1, 1].forEach((s) => {
+        caja(g, 0.02, 0.06, 0.9, NAR, s * 0.215, 0.8, 0); // rayas naranja
+        caja(g, 0.02, 0.06, 0.6, NAR, s * 0.215, 0.65, 0.1);
+        caja(g, 0.35, 0.05, 0.4, 0x333333, s * 0.38, 0.32, 0); // pedales
+      });
+      caja(g, 0.46, 0.2, 0.3, NAR, 0, 1.15, -0.55); // defensa naranja
+      caja(g, 0.2, 0.2, 0.06, 0xffffff, 0, 1.0, -0.62, { emissive: 0xffffff, emissiveIntensity: 0.8 }); // foco
+      caja(g, 0.5, 0.12, 0.15, N, 0, 1.38, 0.1); // asa
+      return g;
+    },
     policia() {
       const g = MODELOS.carro(0x1a237e);
       caja(g, 1.85, 0.2, 2.3, 0xffffff, 0, 1.2, 0.2);
@@ -475,6 +578,8 @@
   const TIPOS = {
     carro: { n: "Carro", max: 30, acc: 14, giro: 1.7, r: 2.2, vc: 4 },
     deportivo: { n: "Carro deportivo", max: 44, acc: 22, giro: 1.9, r: 2.2, vc: 4 },
+    muscle: { n: "Muscle car", max: 50, acc: 26, giro: 1.6, r: 2.4, vc: 4 },
+    monociclo: { n: "Monociclo eléctrico", max: 18, acc: 11, giro: 2.8, r: 0.8, vc: 37, montado: true },
     bus: { n: "Bus de la empresa", max: 22, acc: 7, giro: 1.0, r: 5.5, vc: 0 },
     moto: { n: "Moto", max: 38, acc: 20, giro: 2.3, r: 1.1, vc: 37 },
     crawler: { n: "Crawler verde (Rock Bouncer)", max: 26, acc: 16, giro: 1.6, r: 2.2, vc: 4, crawler: true },
@@ -506,12 +611,33 @@
       z0: z,
       h0: h,
     };
+    g.position.set(x, 0.25, z);
+    g.rotation.y = h;
     VEH.push(v);
     return v;
   };
-  // los buses de tu empresa en el plantel, y carros parqueados por la ciudad
-  for (let k = 0; k < 4; k++)
-    ponerVeh("bus", CUADRA(0) - 6 + k * 7, CUADRA(0) + 6, 0, [0xffffff, 0xffd54f, 0xef5350, 0x81d4fa][k]);
+  // todos los buses del juego, parqueados en filas dentro del plantel (cada uno es el de la carretera)
+  {
+    const lista = [];
+    for (let i = 0; i < VN.length; i++) if (esBus(i)) lista.push(i);
+    lista.slice(0, 24).forEach((i, k) => {
+      const fila = Math.floor(k / 9),
+        col = k % 9;
+      const sk = SK[i < 4 ? i : BUS_EXTRA[i]],
+        v = ponerVeh(
+          "bus",
+          CUADRA(0) - 26 + col * 5.6 + (fila == 0 ? 8 : 0),
+          CUADRA(0) - 9 + fila * 13,
+          Math.PI,
+          sk ? sk.b : 0xffffff,
+        );
+      v.nombre = VN[i];
+      v.vc = i;
+      if (sk && sk.s != null) v.g.children[2].material = mat(sk.s);
+    });
+  }
+  ponerVeh("muscle", CUADRA(2) + 30, CUADRA(0) + 36, Math.PI / 2, 0x1d4fb3);
+  ponerVeh("monociclo", CUADRA(1) - 4, CUADRA(0) + 17, 0, 0);
   ponerVeh("deportivo", CUADRA(1) + 12, CUADRA(0) + 18, Math.PI / 2, 0xff1744); // en tu casa
   ponerVeh("moto", CUADRA(1) - 10, CUADRA(0) + 18, 0, 0x212121);
   ponerVeh("crawler", L.rock.x + 6, L.rock.z + 4, Math.PI, 0);
@@ -564,11 +690,18 @@
   }
 
   // ===================== PERSONAJE =====================
-  let PJ_COL = { ropa: 0x1e88e5, piel: 0xf1c27d, pelo: 0x3e2723, pantalon: 0x263238, nombre: "Yo" };
+  let PJ_COL = {
+    traje: "elegante",
+    ropa: 0x212121,
+    piel: 0xf1c27d,
+    pelo: 0x3e2723,
+    pantalon: 0x263238,
+    nombre: "Yo",
+  };
   try {
     PJ_COL = Object.assign(PJ_COL, JSON.parse(localStorage.getItem("ciudadPJ") || "{}"));
   } catch (e) {}
-  let pj = persona(PJ_COL.ropa, PJ_COL.piel, PJ_COL.pelo, PJ_COL.pantalon);
+  let pj = persona(PJ_COL.ropa, PJ_COL.piel, PJ_COL.pelo, PJ_COL.pantalon, PJ_COL.traje);
   CS.add(pj);
   const P = {
     x: 0,
@@ -586,7 +719,7 @@
   };
   const rehacerPJ = () => {
     CS.remove(pj);
-    pj = persona(PJ_COL.ropa, PJ_COL.piel, PJ_COL.pelo, PJ_COL.pantalon);
+    pj = persona(PJ_COL.ropa, PJ_COL.piel, PJ_COL.pelo, PJ_COL.pantalon, PJ_COL.traje);
     CS.add(pj);
   };
 
@@ -920,8 +1053,8 @@
   // ===================== SUBIRSE Y BAJARSE =====================
   const subirse = (v) => {
     P.dentro = v;
-    pj.visible = false;
-    aviso(`🚗 Te subiste: ${v.t.n} · E para bajarte`, 2000);
+    pj.visible = !!v.t.montado; // en el monociclo vas parado encima
+    aviso(`🚗 Te subiste: ${v.nombre || v.t.n} · E para bajarte`, 2000);
   };
   const bajarse = (callado) => {
     const v = P.dentro;
@@ -957,11 +1090,19 @@
   const COLS_PJ = ["#1e88e5", "#e53935", "#43a047", "#fdd835", "#8e24aa", "#212121", "#ff7043", "#ffffff"],
     PIELES = ["#ffdbac", "#f1c27d", "#c68642", "#8d5524"],
     PELOS = ["#3e2723", "#212121", "#fdd835", "#d84315", "#9e9e9e"];
+  const TRAJES = [
+    ["elegante", "🤵 Elegante"],
+    ["gala", "🎩 De gala"],
+    ["vestido", "👗 Vestido"],
+    ["chofer", "🚌 Chofer"],
+    ["deportivo", "🏃 Deportivo"],
+    ["casual", "👕 Casual"],
+  ];
   const menuPJ = () => {
     const fila = (titulo, campo, lista) =>
       `<div>${titulo}: ${lista.map((c) => `<button data-a="c:${campo}:${c}" style="background:${c};width:30px;height:30px;border:2px solid #fff;border-radius:50%"></button>`).join("")}</div>`;
     mostrarPanel(
-      `<b>🧍 MI PERSONAJE</b>${fila("Camisa", "ropa", COLS_PJ)}${fila("Pantalón", "pantalon", COLS_PJ)}${fila("Piel", "piel", PIELES)}${fila("Pelo", "pelo", PELOS)}<button data-a="seguir">✅ Listo</button>`,
+      `<b>🧍 MI PERSONAJE</b><div>Vestimenta: ${TRAJES.map(([k, n]) => `<button data-a="t:${k}" style="padding:6px 10px;border-radius:8px;border:2px solid ${PJ_COL.traje == k ? "#ffd54f" : "#fff3"};background:#2f80ed;color:#fff">${n}</button>`).join("")}</div>${fila(PJ_COL.traje == "elegante" || PJ_COL.traje == "gala" ? "Traje" : PJ_COL.traje == "vestido" ? "Vestido" : "Camisa", "ropa", COLS_PJ)}${fila("Pantalón", "pantalon", COLS_PJ)}${fila("Piel", "piel", PIELES)}${fila("Pelo", "pelo", PELOS)}<button data-a="seguir">✅ Listo</button>`,
     );
   };
   const menuEmpresa = () => {
@@ -976,7 +1117,15 @@
     if (a == "seguir") cerrarPanel();
     else if (a == "pj") menuPJ();
     else if (a == "carretera") irCarretera();
-    else if (a.startsWith("c:")) {
+    else if (a.startsWith("t:")) {
+      PJ_COL.traje = a.slice(2);
+      try {
+        localStorage.setItem("ciudadPJ", JSON.stringify(PJ_COL));
+      } catch (e) {}
+      rehacerPJ();
+      pj.visible = !P.dentro || P.dentro.t.montado;
+      menuPJ();
+    } else if (a.startsWith("c:")) {
       const [, campo, c] = a.split(":");
       PJ_COL[campo] = parseInt(c.slice(1), 16);
       try {
@@ -1184,7 +1333,7 @@
       // a la carretera por la salida
       if (v.x > SALIDA.x1 - 30 && Math.abs(v.z) < 10) {
         aviso("🛣 ¡Saliste a la carretera!", 1500);
-        irCarretera(t.vc);
+        irCarretera(v.vc != null ? v.vc : t.vc);
         return;
       }
     }
@@ -1221,7 +1370,7 @@
       }
     } else if (!v) {
       const veh = VEH.find((q) => Math.hypot(q.x - P.x, q.z - P.z) < q.t.r + 1.6);
-      if (veh) txt = `E: subirte al ${veh.t.n}`;
+      if (veh) txt = `E: subirte: ${veh.nombre || veh.t.n}`;
       else if (cerca(L.casa)) txt = L.casa.txt;
       else if (cerca(L.oficina)) txt = L.oficina.txt;
       else if (cerca(L.tienda)) txt = L.tienda.txt;
@@ -1262,7 +1411,7 @@
         }
       } else if (!tecla("KeyE")) asalto.t = 0;
     } else {
-      txt = `${v.t.n} · E: bajarte`;
+      txt = `${v.nombre || v.t.n} · E: bajarte`;
       if (cerca(L.carrera, 8) && !CAR.on) txt = "E: empezar la CARRERA 🏁";
       if (cerca(L.rock, 8) && !RB.on)
         txt = v.t.crawler
@@ -1322,6 +1471,20 @@
         }
       }
       if (!K.KeyE) CONS.puso = false;
+    }
+    // ----- el portón del plantel se abre cuando te acercás -----
+    const dP = Math.hypot(P.x - PORTON.x, P.z - PORTON.z);
+    PORTON.abre += ((dP < 24 ? 1 : 0) - PORTON.abre) * Math.min(1, dt * 1.5);
+    PORTON.hojas.forEach((o) => (o.h.position.x = PORTON.x + o.s * (4 + PORTON.abre * 7.5)));
+    PORTON.col.on = PORTON.abre < 0.8;
+    // ----- en el monociclo: vas parado encima y te inclinás -----
+    if (v && v.t.montado) {
+      const incl = Math.max(-0.35, Math.min(0.35, v.v * 0.025));
+      v.g.rotation.set(-incl, v.h, 0, "YXZ");
+      pj.visible = true;
+      pj.position.set(v.x - Math.sin(v.h) * incl * 1.2, v.y + 0.6, v.z - Math.cos(v.h) * incl * 1.2);
+      pj.rotation.set(-incl, v.h, 0, "YXZ");
+      caminar(pj, 0, 0);
     }
     // ----- empresa: ganás plata sola -----
     empT += dt;
@@ -1648,7 +1811,7 @@
     ayuda.textContent = txt;
     // ----- panel de arriba -----
     const w = plata();
-    info.innerHTML = `🧍 ${v ? v.t.n : P.enCasa ? "En tu casa" : "A pie"}<br>₡ ${w == Infinity ? "∞" : w.toLocaleString("es-CR")}<br>🍗 Hambre ${Math.round(P.hambre)}%<br>🏢 Empresa: ${EMP.buses} bus${EMP.buses > 1 ? "es" : ""} · ₡${porMinuto().toLocaleString("es-CR")}/min`;
+    info.innerHTML = `🧍 ${v ? v.nombre || v.t.n : P.enCasa ? "En tu casa" : "A pie"}<br>₡ ${w == Infinity ? "∞" : w.toLocaleString("es-CR")}<br>🍗 Hambre ${Math.round(P.hambre)}%<br>🏢 Empresa: ${EMP.buses} bus${EMP.buses > 1 ? "es" : ""} · ₡${porMinuto().toLocaleString("es-CR")}/min`;
     // ----- guardar la plata de vez en cuando -----
     guardarT += dt;
     if (guardarT > 10 && typeof save == "function") ((guardarT = 0), save());
